@@ -121,6 +121,7 @@ function makeServer(reader,endpoint='http://127.0.0.1:8767',options={}){
      }
      const last=inductionCase.attempts.at(-1);
      if(last&&last.number===data.attempt+1&&last.cue===data.cue)return json(200,{case:I.publicCase(inductionCase),replayed:true});
+     if(assisted&&!I.judgesTiming(inductionCase)&&!I.assistOperatorsFit(inductionCase.assistLayout??'left',data.assist.operators))return json(400,{error:'Use matching operators without brackets or different operators with brackets.'});
      if(!Number.isInteger(data.attempt)||data.attempt!==inductionCase.attempts.length)return json(409,{error:'A newer test is ready. Reload to continue.'});
      if(inductionCase.solved||I.publicCase(inductionCase).exhausted)return json(409,{error:'This round is complete. Start a new round.'});
      if(!useAssist&&last?.cue.trim()===data.cue.trim())return json(400,{error:'Revise your rule before testing five new takes.'});
@@ -130,6 +131,7 @@ function makeServer(reader,endpoint='http://127.0.0.1:8767',options={}){
     const checkTiming=inductionCase?.difficulty!=='twisted'||I.judgesTiming(inductionCase);
     const sceneryCue=inductionCase?I.normalizeSceneryCue(cue):'';
     if(inductionCase&&(assisted?assisted.slots.some(slot=>rugDepth.test(slot.text)):rugDepth.test(sceneryCue)))return json(200,{unclear:true,reason:'rug-depth'});
+    if(assisted&&!checkTiming&&I.assistConflict(assisted.slots.map(slot=>slot.local),inductionCase.halfRugs))return json(200,{unclear:true,reason:'assist-conflict',cached:false});
     if(scene==='director')try{context=D.context(data.current,data.recent)}catch{return json(400,{error:'The previous scene context is invalid. Reload the page.'})}
     const key=JSON.stringify([player,scene,cue,context]);const hit=cache.get(key);
     if(scene!=='induction'&&hit&&hit.until>Date.now())return json(200,{...hit.result,cached:true});
@@ -154,6 +156,7 @@ function makeServer(reader,endpoint='http://127.0.0.1:8767',options={}){
         }
         conditions.push(condition);
        }
+       if(!checkTiming&&I.assistConflict(conditions,inductionCase.halfRugs))return {unclear:true,reason:'assist-conflict'};
        return {policy:assisted.combine(conditions)};
       }
       const r=await read(cue);

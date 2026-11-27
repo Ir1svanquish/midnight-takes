@@ -5,6 +5,7 @@
  const $=id=>document.getElementById(id),Stage=MidnightStage,screen=$('screen'),prompt=$('prompt');
  const assistForm=$('rule-assist'),assistToggle=$('rule-assist-toggle'),assistPhase=$('assist-phase'),assistFields=['assist-first','assist-second','assist-third'].map($);
  const assistOperators=['assist-operator-first','assist-operator-second'].map($),assistPair=$('assist-pair');
+ const assistLists=['assist-options-first','assist-options-second','assist-options-third'].map($);
  const labels={first:'First call · Easy',standard:'Mixed details · Medium',twisted:'Exit cues · Hard'};
  const results=MidnightResults.mount(modeSignal,$('replay-rule'));
  let shownResult;
@@ -15,7 +16,7 @@
  const introKey='midnight.til.intro',tutorialDoneKey='midnight.til.tutorial-complete';
  const readLocal=key=>{try{return localStorage.getItem(key)}catch{return null}};
  const writeLocal=(key,value)=>{try{localStorage.setItem(key,value)}catch{}};
- let useAssist=false;
+ let useAssist=false,conflictingAssist=false;
  const assistKey=()=>state?'midnight.til.assist.'+state.id:null;
  const assistAnswer=()=>({conditions:assistFields.map(field=>field.value),operators:assistOperators.map(field=>field.value),...(state.timingMatters?{phase:assistPhase.value}:{})});
  function layOutAssist(layout){
@@ -30,7 +31,7 @@
  }
  function showAssistBrackets(operators){
   const {layout}=state.assist,[first,second]=operators;
-  if(layout==='flat'&&(!first||!second||first===second&&first!=='and-not')){
+  if(layout==='flat'&&(!state.timingMatters||!first||!second||first===second&&first!=='and-not')){
    assistPair.removeAttribute('role');
    assistPair.removeAttribute('aria-label');
    return;
@@ -38,16 +39,36 @@
   assistPair.setAttribute('role','group');
   assistPair.setAttribute('aria-label',layout==='right'?'Evaluate conditions 2 and 3 first':'Evaluate conditions 1 and 2 first');
  }
+ function pairedOperator(value){
+  if(!value||state.assist.layout==='flat')return value;
+  return value==='and'?'or':'and';
+ }
+ function updateAssistSuggestions(){
+  const conflicts=state.assist.conflicts??[];
+  const selected=assistFields.map(field=>field.value.trim().replace(/\s+/g,' ').replace(/\.$/,'').toLowerCase());
+  const invalid=conflicts.filter(group=>group.every(value=>selected.includes(value)));
+  conflictingAssist=invalid.length>0;
+  $('assist-conflict').hidden=!conflictingAssist;
+  assistLists.forEach((list,index)=>{
+   const others=selected.filter((_,i)=>i!==index);
+   for(const option of list.children){
+    const label=option.value.toLowerCase();
+    option.disabled=conflicts.some(group=>group.includes(label)&&group.every(value=>value===label||others.includes(value)));
+   }
+   if(invalid.some(group=>group.includes(selected[index])))assistFields[index].setAttribute('aria-invalid','true');
+   else assistFields[index].removeAttribute('aria-invalid');
+  });
+ }
  function restoreAssist(){
-  useAssist=false;
+  useAssist=false;conflictingAssist=false;
   if(!state.assist)return;
   let draft;
   try{draft=JSON.parse(readLocal(assistKey()))}catch{}
   layOutAssist(state.assist.layout);
-  const suggestions=$('assist-options');
-  suggestions.replaceChildren();
-  for(const label of state.assist.suggestions){
-   const option=document.createElement('option');option.value=label;suggestions.append(option);
+  for(const list of assistLists){
+   list.replaceChildren(...state.assist.suggestions.map(label=>{
+    const option=document.createElement('option');option.value=label;return option;
+   }));
   }
   assistFields.forEach((field,index)=>field.value=draft?.conditions?.[index]??'');
   assistOperators.forEach((field,index)=>{
@@ -55,13 +76,23 @@
    if(negative)negative.hidden=negative.disabled=!state.timingMatters;
    field.value=draft?.operators?.[index]??'';
   });
+  if(!state.timingMatters){
+   const [first,second]=assistOperators;
+   if(first.value&&second.value&&second.value!==pairedOperator(first.value)){first.value='';second.value='';}
+   else if(first.value)second.value=pairedOperator(first.value);
+   else if(second.value)first.value=pairedOperator(second.value);
+  }
   assistPhase.value=draft?.phase??'';
   useAssist=draft?.active===true;
   showAssistBrackets(assistOperators.map(field=>field.value));
+  updateAssistSuggestions();
  }
- function saveAssist(){
+ function saveAssist(event){
+  const operatorIndex=assistOperators.indexOf(event?.target);
+  if(!state.timingMatters&&operatorIndex!==-1)assistOperators[1-operatorIndex].value=pairedOperator(event.target.value);
   const answer=assistAnswer();
   showAssistBrackets(answer.operators);
+  updateAssistSuggestions();
   writeLocal(assistKey(),JSON.stringify({active:useAssist,...answer}));
   controls();
  }
@@ -201,7 +232,7 @@
   MidnightPreparation.update({pending:!ready||pending||canceling,resume:!!state&&(hasStarted(state.id)||state.attempts.length>0)});$('prep-difficulty').disabled=!ready||pending||canceling||opening||!canChooseOpeningDifficulty();
   $('count').textContent=w+(w===1?' word':' words')+(n>500?' · '+n+'/600':'');
   const unchanged=state?.attempts.at(-1)?.cue.trim()===prompt.value.trim();
-  const incomplete=useAssist?[...assistFields,...assistOperators].some(field=>!field.value.trim())||state.timingMatters&&!assistPhase.value:!prompt.value.trim()||n>600||unchanged;
+  const incomplete=useAssist?conflictingAssist||[...assistFields,...assistOperators].some(field=>!field.value.trim())||state.timingMatters&&!assistPhase.value:!prompt.value.trim()||n>600||unchanged;
   $('test-cue').disabled=!ready||locked||finished||incomplete;
   $('test-cue').textContent=pending?'Reading your rule…':'Test on 5 new takes';
   $('test-cue').hidden=!!finished;
@@ -344,6 +375,7 @@
   'assist-slot-1':'I could not read condition 1. Put one scenery or exit clue in each box. No test used.',
   'assist-slot-2':'I could not read condition 2. Put one scenery or exit clue in each box. No test used.',
   'assist-slot-3':'I could not read condition 3. Put one scenery or exit clue in each box. No test used.',
+  'assist-conflict':'These conditions cannot be true on the same set. Change one and try again. No test used.',
   'rug-depth':'Describe how wide the rug is across the stage, using floorboards. No test used.'
  };
  $('test-cue').onclick=async()=>{

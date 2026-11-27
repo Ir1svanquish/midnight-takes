@@ -142,7 +142,8 @@ test('difficulty combines distinct conditions and every generated atom can be tr
  for(const difficulty of ['first','standard','twisted'])for(let seed=1;seed<=30;seed++){
   const c=I.createCase(seed,difficulty),atoms=I.atoms(c.target.rules[0].when);
   assert.equal(atoms.length,difficulty==='first'?1:difficulty==='standard'?2:3);
-  assert.equal(new Set(atoms.map(a=>a.field)).size,atoms.length);
+  const repeatedRug=atoms.filter(a=>a.field==='rugLength').length===2;
+  assert.equal(new Set(atoms.map(a=>a.field)).size,atoms.length-Number(repeatedRug&&difficulty==='twisted'));
   assert.ok(atoms.every(a=>a.field!=='largeAheadOfSmall'),'new rounds compare horizontal order');
   assert.ok(atoms.filter(a=>a.field.endsWith('PumpkinDepth')).length<=1);
   assert.ok(atoms.filter(a=>a.field.includes('Vs')).length<=1);

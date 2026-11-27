@@ -46,6 +46,8 @@ body[data-game-mode="til"]:not(.stage-loaded) main{visibility:hidden}
 #rule-assist:not([hidden]){display:grid;gap:6px}
 #assist-conditions{display:grid;gap:6px;min-width:0}
 #rule-assist :is(select,input){width:100%;min-width:0;min-height:33px;padding:5px 7px;border:1px solid #665260;background:var(--ground);color:var(--ink);font:inherit;font-size:14px}
+#rule-assist input[aria-invalid=true]{border-color:#f0a38b}
+#assist-conflict{margin:0;color:#ffc0a7;font-size:13px;line-height:1.45}
 .assist-pair{position:relative;display:grid;gap:5px;padding:6px 12px}
 .assist-pair:not([role]){display:contents}
 .assist-pair::before,.assist-pair::after{content:"";position:absolute;inset-block:0;width:12px;border-radius:10px;pointer-events:none;filter:drop-shadow(0 0 3px #faaa5b) drop-shadow(0 0 5px #e7844e88)}

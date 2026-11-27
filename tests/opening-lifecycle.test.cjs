@@ -571,28 +571,32 @@ test('an existing active Medium round is not replaced by the new introduction',a
  assert.equal(a.el('lesson-title').textContent,'Watch. Guess. Revise.');
 });
 
-test('flat Rule assist shows brackets for mixed operators and restores them with the draft',async()=>{
- const options={difficulty:'twisted',seed:6,played:true,started:true};
- const a=await mount(options),pair=a.el('assist-pair'),form=a.el('rule-assist');
- const fields=['assist-first','assist-second','assist-third'].map(a.el);
- const first=a.el('assist-operator-first'),second=a.el('assist-operator-second');
- const operators=(left,right)=>{first.value=left;second.value=right;form.dispatchEvent({type:'input'})};
- assert.equal(a.current.assist.layout,'flat');
- a.el('rule-assist-toggle').click();
- assert.equal(pair.getAttribute('role'),null);
- operators('and','');assert.equal(pair.getAttribute('role'),null);
- fields.forEach((field,i)=>field.value=['Rug spans more than 3 floorboards','Warm lighting','Light on the left'][i]);
- operators('and','or');
- assert.equal(pair.getAttribute('role'),'group');
- assert.deepEqual(pair.children,[fields[0],first,fields[1]]);
- operators('and','and');assert.equal(pair.getAttribute('role'),null);
- operators('or','or');assert.equal(pair.getAttribute('role'),null);
- operators('or','and');assert.equal(pair.getAttribute('role'),'group');
- const restored=await mount({...options,local:a.saved});
- assert.equal(restored.el('assist-pair').getAttribute('role'),'group');
- assert.equal(restored.el('assist-operator-first').value,'or');
- assert.equal(restored.el('assist-operator-second').value,'and');
- assert.equal(restored.el('assist-third').value,'Light on the left');
+test('Rule assist pairs operators, keeps its brackets fixed and disables only conflicting suggestions',async()=>{
+ for(const seed of [6,17]){
+  const options={difficulty:'twisted',seed,played:true,started:true};
+  const a=await mount(options),pair=a.el('assist-pair'),form=a.el('rule-assist');
+  const flat=a.current.assist.layout==='flat';
+  const first=a.el('assist-operator-first'),second=a.el('assist-operator-second');
+  const input=(field,value)=>{field.value=value;form.dispatchEvent({type:'input',target:field})};
+  a.el('rule-assist-toggle').click();
+  input(first,'and');
+  assert.equal(second.value,flat?'and':'or');
+  assert.equal(pair.getAttribute('role'),flat?null:'group');
+  input(second,'and');
+  assert.equal(first.value,flat?'and':'or');
+  const clause=a.el('assist-first');
+  const option=text=>a.el('assist-options-second').children.find(item=>item.value===text);
+  input(clause,'Warm lighting');
+  assert.equal(option('Cool lighting').disabled,true);
+  assert.equal(option('Light on the left').disabled,false);
+  input(clause,'Rug spans more than 3 floorboards');
+  assert.equal(option('Cool lighting').disabled,false);
+  assert.equal(option('Rug spans less than 3 floorboards').disabled,true);
+  assert.equal(option('Rug spans less than 4 floorboards').disabled,false);
+  const restored=await mount({...options,local:a.saved});
+  assert.equal(restored.el('assist-operator-first').value,flat?'and':'or');
+  assert.equal(restored.el('assist-first').value,clause.value);
+ }
 });
 
 for(const finish of ['solved','exhausted'])test(finish+' starts the next difficulty in place and waits for Play after assembly',async()=>{
