@@ -63,8 +63,9 @@ test('each floor pumpkin pair can change its left-right order independently of d
 test('a saved round with the previous pumpkin order can still be completed',()=>{
  const c=I.createCase(12,'first');
  delete c.shuffledPumpkins;
+ delete c.openingStyle;
  c.target=policy(eq('largeAheadOfSmall',true));
- c.demos=I.scenarios(12,false,false).slice(0,3).map(t=>({...t,expectedAt:I.fire(c.target,t)}));
+ c.demos=I.scenarios(12,false,'fixed').slice(0,3).map(t=>({...t,expectedAt:I.fire(c.target,t)}));
  c.used=new Set(c.demos.map(I.fingerprint));
  const attempt=I.testCase(c,c.target,'The big floor pumpkin is closer than the small one.');
  assert.equal(attempt.passed,5);
@@ -115,6 +116,25 @@ test('fitting demos alone fails fresh tests; the target passes five new sets',()
   const keys=[...c.demos,...wrong.takes,...right.takes].map(I.fingerprint);assert.equal(new Set(keys).size,keys.length);
   assert.equal(JSON.stringify(c.target),target);assert.equal(JSON.stringify(c.demos),before);
  }
+});
+
+test('new opening styles mix friendly tests with stronger but truthful counterexamples',()=>{
+ const styles=new Set();let stronger=0;
+ for(let n=1;n<=20;n++){
+  const seed=Math.imul(n,0x9e3779b1)>>>0,c=I.createCase(seed,'standard');
+  const familiar={...c,openingStyle:'familiar',attempts:[],used:new Set(c.used)};
+  const challenge={...c,openingStyle:'challenge',attempts:[],used:new Set(c.used)};
+  styles.add(c.openingStyle);
+  const easy=I.testCase(familiar,c.shortcut,'A reasonable first rule');
+  const hard=I.testCase(challenge,c.shortcut,'A reasonable first rule');
+  if(hard.passed<easy.passed)stronger++;
+  assert.ok(hard.passed<=easy.passed);
+  assert.equal(hard.takes.length,5);
+  assert.ok(hard.takes.some(t=>t.expectedAt===null)&&hard.takes.some(t=>t.expectedAt!==null));
+  for(const take of hard.takes)assert.equal(take.ok,I.matches(I.fire(c.shortcut,take),I.fire(c.target,take),take));
+ }
+ assert.deepEqual(styles,new Set(['familiar','challenge']));
+ assert.ok(stronger>=14);
 });
 test('difficulty combines distinct conditions and every generated atom can be true or false',()=>{
  const pumpkinFields=new Set(['largePumpkinDepth','mediumPumpkinDepth','smallPumpkinDepth','largeVsMedium','largeVsSmall','mediumVsSmall']);

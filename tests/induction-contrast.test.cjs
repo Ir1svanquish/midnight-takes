@@ -32,6 +32,13 @@ test('comparison help waits for sustained low progress and remains useful before
  }
  assert.equal(I.needsComparison(history([2,2],true),2),false,'existing comparison prevents another one');
 });
+test('three consecutive near misses earn one comparison before the round ends',()=>{
+ assert.equal(I.needsComparison(history([4,4]),4),true);
+ assert.equal(I.needsComparison(history([1,3,4,4]),4),true);
+ assert.equal(I.needsComparison(history([4,4],true),4),false);
+ assert.equal(I.needsComparison(history([1,2,3,4,4]),4),false);
+ assert.equal(I.needsComparison(history([4,4]),5),false);
+});
 test('a correct policy wins without getting an unnecessary comparison',()=>{
  const c=I.createCase(73,'twisted'),a=I.testCase(c,c.target,'Correct');
  assert.equal(a.passed,5);assert.equal(a.takes.filter(t=>t.comparison).length,0);

@@ -147,7 +147,14 @@
   const clear=(a,b)=>a.left+a.width+4<b.left||b.left+b.width+4<a.left||a.top+a.height+3<b.top||b.top+b.height+3<a.top;
   return ['pumpkin',...D.propIds].every(id=>clear(box,D.propIds.includes(id)?D.propGeometry(id,s[id]):D.castGeometry(id,s[id])))&&box.left>45;
  }
- function scenarios(seed,temporal=false,shuffledPumpkins=true){
+ // Alternate the cast's marks so the decorations can occupy different parts of
+ // the floor without hiding behind the actor or blocking the chair's slide.
+ const pumpkinBlocking=[
+  {actor:[.1,.17],chair:[.53,.59],marks:[[0,.07],[.8,.86],[.96,1]]},
+  {actor:[.08,.11],chair:[.43,.47],marks:[[0,.05],[.68,.76],[.92,1]]},
+  {actor:[.26,.34],chair:[.66,.71],marks:[[0,.09],[.15,.24],[.93,1]]},
+ ];
+ function scenarios(seed,temporal=false,pumpkinLayout='spread'){
   const random=rng(seed),out=[],round=n=>+n.toFixed(3),between=(a,b)=>round(a+(b-a)*random());
   const depth=()=>random()<.5?between(.06,.38):between(.62,.94);
   for(let attempt=0;out.length<400&&attempt<16000;attempt++){
@@ -156,7 +163,13 @@
     largePumpkin:{x:between(0,.06),y:depth()},smallPumpkin:{x:between(.94,1),y:depth()},mediumPumpkin:{x:between(.83,.88),y:depth()},
     light:{x:random()<.5?between(.17,.33):between(.67,.83),y:between(.4,.8),color:colors[hue]},
     rug:{span}};
-   if(shuffledPumpkins){
+   if(pumpkinLayout==='spread'){
+    const {actor,chair,marks}=pick(pumpkinBlocking,random);
+    set.pumpkin.x=between(...actor);set.chair.x=between(...chair);
+    const xs=marks.map(mark=>between(...mark)),order=shuffle([...D.propIds],random);
+    if(xs[1]-xs[0]<.11||xs[2]-xs[1]<.11)continue;
+    order.forEach((id,i)=>{set[id].x=xs[i]});
+   }else if(pumpkinLayout==='lanes'){
     const [left,innerRight,outerRight]=shuffle([...D.propIds],random);
     set[left].x=between(0,.04);set[innerRight].x=between(.81,.85);set[outerRight].x=between(.97,1);
    }
@@ -233,15 +246,20 @@
   let fitting=cap?ruleOptions(difficulty):[];
   const positive=chooseClue(rows.filter(r=>r.outcome!=='still'),fitting,cap),selected=[positive.take];
   fitting=fitting.filter(rule=>agrees(rule,positive));
-  const negative=chooseClue(rows.filter(r=>r.outcome==='still'&&(difficulty!=='twisted'||r.take.departure.direction!==positive.take.departure.direction)),fitting,cap);
+  const movesPumpkin=(a,b)=>D.propIds.some(id=>Math.abs(a.set[id].x-b.set[id].x)>=.16);
+  const negatives=rows.filter(r=>r.outcome==='still'&&(difficulty!=='twisted'||r.take.departure.direction!==positive.take.departure.direction));
+  const movedNegatives=negatives.filter(r=>movesPumpkin(r.take,positive.take));
+  const negative=chooseClue(movedNegatives.length?movedNegatives:negatives,fitting,cap);
   selected.push(negative.take);fitting=fitting.filter(rule=>agrees(rule,negative));
   const remaining=rows.filter(r=>!selected.includes(r.take));remaining.sort((a,b)=>diversity(b.take,selected)-diversity(a.take,selected));
-  selected.push(chooseClue(remaining,fitting,cap).take);
+  const movedRemaining=remaining.filter(r=>selected.every(t=>movesPumpkin(r.take,t)));
+  selected.push(chooseClue(movedRemaining.length?movedRemaining:remaining,fitting,cap).take);
   const demos=shuffle(selected,random).map(t=>({...t,expectedAt:fire(target,t)}));
-  return {seed,difficulty,shuffledPumpkins:true,target,shortcut,pool,demos,attempts:[],solved:false,used:new Set(demos.map(fingerprint))};
+  const openingStyle=rng(seed^0x15fee3)()<.3?'familiar':'challenge';
+  return {seed,difficulty,shuffledPumpkins:true,openingStyle,target,shortcut,pool,demos,attempts:[],solved:false,used:new Set(demos.map(fingerprint))};
  }
  let tutorialLayouts;
- function tutorialScenes(){return tutorialLayouts??=scenarios(50913,false,false).slice(0,3+limit*4)}
+ function tutorialScenes(){return tutorialLayouts??=scenarios(50913,false,'fixed').slice(0,3+limit*4)}
  function tutorialTake(layout,color){
   const take=structuredClone(layout);
   take.set.light.color=colors[color];return take;
@@ -267,8 +285,9 @@
    });
  }
  function diversity(t,others){const f=facts(t);return others.reduce((n,o)=>{const g=facts(o);return n+Object.keys(f).filter(k=>f[k]!==g[k]).length},0)}
- function contrastPair(c,p,pool,random){
-  const clues=shuffle([...new Set(atoms(c.target.rules[0].when).map(a=>a.field))],random);
+ function contrastPair(c,p,pool,random,needsMatch=false){
+  const guessed=new Set(p.rules.flatMap(rule=>atoms(rule.when).map(a=>a.field)));
+  const clues=shuffle([...new Set(atoms(c.target.rules[0].when).map(a=>a.field))],random).sort((a,b)=>Number(guessed.has(a))-Number(guessed.has(b)));
   const edits={
    lightTemperature:['set','light','color',Object.values(colors)],lightColor:['set','light','color',Object.values(colors)],lightSide:['set','light','x',[.23,.77]],
    rugLength:['set','rug','span',rugSpans],
@@ -292,6 +311,7 @@
     if(strict&&Object.keys(af).some(k=>!(c.shuffledPumpkins&&k==='largeAheadOfSmall')&&!aliases.includes(k)&&af[k]!==bf[k]))continue;
     b.expectedAt=fire(c.target,b);if((a.expectedAt===null)===(b.expectedAt===null))continue;
     b.pushAt=fire(p,b);b.ok=matches(b.pushAt,b.expectedAt,b);
+    if(needsMatch&&a.ok===b.ok)continue;
     return [{...a,comparison:'paired'},{...b,comparison:'paired'}];
    }
   }
@@ -299,8 +319,10 @@
  }
  function needsComparison(attempts,nextPassed){
   const scores=[...attempts.map(a=>a.passed),nextPassed];
-  if(scores.length>=limit||scores.some(n=>n>=4)||attempts.some(a=>a.takes.some(t=>t.comparison)))return false;
+  if(scores.length>=limit||attempts.some(a=>a.takes.some(t=>t.comparison)))return false;
   const recent=scores.slice(-3),stalled=recent.length===3&&recent[2]<=recent[1];
+  if(recent.length===3&&recent.every(n=>n===4))return true;
+  if(scores.some(n=>n>=4))return false;
   if(stalled&&recent.every(n=>n<=2))return true;
   return scores.length>=4&&scores.slice(-4).every(n=>n<=3)&&stalled&&recent[1]<=recent[0];
  }
@@ -318,21 +340,46 @@
   if(pair.length){const tail=shuffle(selected.splice(2),random);shuffle(selected,random);selected.push(...tail)}else shuffle(selected,random);
   return selected;
  }
- function pacedTests(c,pool,random,preferContrast){
+ function openingCounterexamples(pool,ordinary,random){
+  const missed=shuffle(pool.filter(t=>!t.ok),random);
+  if(!missed.length)return ordinary;
+  const matches=ordinary.filter(t=>t.ok).length;
+  // In a challenging opening, show more actual disagreements than the ordinary batch.
+  const goal=Math.min(matches>=3?4:5,7-matches+Number(random()<.45));
+  const batch=missed.slice(0,goal),matched=pool.filter(t=>t.ok),contrastOptions=[...missed,...matched];
+  // Keep examples of both Push and Still available for deduction.
+  for(const wantsPush of [true,false])if(!batch.some(t=>(t.expectedAt!==null)===wantsPush)){
+   const contrast=contrastOptions.find(t=>(t.expectedAt!==null)===wantsPush);
+   if(contrast){if(batch.length===5)batch.pop();batch.push(contrast)}
+  }
+  for(const t of [...matched,...missed]){if(batch.length===5)break;if(!batch.includes(t))batch.push(t)}
+  return shuffle(batch,random);
+ }
+ function pacedTests(c,pool,random,preferContrast,repairLimit=0){
   const samples=[...c.demos,...c.attempts.flatMap(a=>a.takes)].map(t=>observation(t,t.expectedAt));
   let fitting=ruleOptions(c.difficulty,!!c.shuffledPumpkins).filter(r=>samples.every(s=>agrees(r,s)));
-  if(fitting.length<2)return null;
+  if(fitting.length<2&&!repairLimit)return null;
   const rows=pool.map(t=>observation(t,t.expectedAt));
   const witness=chooseClue(rows.filter(r=>!r.take.ok),fitting,Infinity,preferContrast);
   if(!witness)return null;
+  const prior=repairLimit?c.attempts.at(-1)?.policy:null;
+  const repaired=new Set(prior?pool.filter(t=>t.ok&&!matches(fire(prior,t),t.expectedAt,t)):[]);
   const selected=[witness.take];fitting=fitting.filter(r=>agrees(r,witness));
-  // Early batches narrow one part of the rule. Before the last guess, pick
-  // shots that distinguish the remaining explanations as clearly as possible.
+  if(c.openingStyle==='challenge'&&c.attempts.length===1&&c.attempts[0].passed<=2){
+   const others=rows.filter(r=>r!==witness&&!r.take.ok);
+   const opposite=others.filter(r=>(r.outcome==='still')!==(witness.outcome==='still'));
+   const followup=chooseClue(opposite.length?opposite:others,fitting,Infinity,preferContrast);
+   if(followup){selected.push(followup.take);fitting=fitting.filter(r=>agrees(r,followup))}
+  }
+  // Include a fresh check of a repair and a counterexample for what still fails.
   for(const wantsPush of [true,false]){
    const quota=wantsPush?(witness.outcome==='still'?2:3):(witness.outcome==='still'?3:2);
    while(selected.filter(t=>(t.expectedAt!==null)===wantsPush).length<quota){
-    const next=chooseClue(rows.filter(r=>(r.outcome!=='still')===wantsPush&&!selected.includes(r.take)),fitting,Infinity,preferContrast);
+    const eligible=rows.filter(r=>(r.outcome!=='still')===wantsPush&&!selected.includes(r.take));
+    const fixes=repairLimit?eligible.filter(r=>repaired.has(r.take)):[];
+    const next=chooseClue(fixes.length?fixes:eligible,fitting,Infinity,preferContrast);
     if(!next)return null;
+    if(fixes.length)repairLimit--;
     selected.push(next.take);fitting=fitting.filter(r=>agrees(r,next));
    }
   }
@@ -340,7 +387,8 @@
  }
  function regularTests(c,p,number){
   const random=rng(c.seed^Math.imul(number,0x9e3779b1));
-  const pool=scenarios((c.seed+Math.imul(number,0x9e3779b1))>>>0,c.difficulty==='twisted',!!c.shuffledPumpkins).filter(t=>!c.used.has(fingerprint(t))).map(t=>({...t,expectedAt:fire(c.target,t),pushAt:fire(p,t)}));
+  const layout=c.openingStyle?'spread':c.shuffledPumpkins?'lanes':'fixed';
+  const pool=scenarios((c.seed+Math.imul(number,0x9e3779b1))>>>0,c.difficulty==='twisted',layout).filter(t=>!c.used.has(fingerprint(t))).map(t=>({...t,expectedAt:fire(c.target,t),pushAt:fire(p,t)}));
   // Keep companion conditions while probing numeric distinctions. Randomly
   // sampling only a few boundary sets can miss the relevant conjunction.
   if(!pool.some(t=>!matches(t.pushAt,t.expectedAt,t))){
@@ -353,11 +401,18 @@
   }
   for(const t of pool)t.ok=matches(t.pushAt,t.expectedAt,t);
   const penultimate=number===limit-1;
-  let selected=(number<=pacing[c.difficulty].focused||penultimate?pacedTests(c,pool,random,penultimate):null)||selectTests(pool,[],random);
+  const repairLimit=c.openingStyle&&number>=2&&number<limit?(number===2?1:2):0;
+  let selected=(repairLimit||number<=pacing[c.difficulty].focused||penultimate?pacedTests(c,pool,random,penultimate,repairLimit):null)||selectTests(pool,[],random);
+  if(number===1&&c.openingStyle==='challenge')selected=openingCounterexamples(pool,selected,random);
   // Assess progress on an ordinary batch before deciding whether to help.
   // Good or improving hypotheses keep their full unsignposted challenge.
-  if(needsComparison(c.attempts,selected.filter(t=>t.ok).length)){
-   const pair=contrastPair(c,p,pool,random);if(pair.length)selected=selectTests(pool,pair,random);
+  const passed=selected.filter(t=>t.ok).length;
+  if(needsComparison(c.attempts,passed)){
+   const close=passed===4,pair=contrastPair(c,p,pool,random,close);
+   if(pair.length){
+    const paired=new Set(pair.map(fingerprint));
+    selected=close?[...shuffle(pair,random),...selected.filter(t=>t.ok&&!paired.has(fingerprint(t))).slice(0,3)]:selectTests(pool,pair,random);
+   }
   }
   return selected;
  }

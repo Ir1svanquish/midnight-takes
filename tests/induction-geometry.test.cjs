@@ -39,3 +39,13 @@ test('straight rug span agrees with the visible floorboards at both its front an
 test('relative pumpkin order always has a visible separation of at least ten floor pixels',()=>{
  for(const t of I.scenarios(1)){const a=D.propGeometry('largePumpkin',t.set.largePumpkin),b=D.propGeometry('smallPumpkin',t.set.smallPumpkin);assert.ok(Math.abs(a.y-b.y)>=10);}
 });
+test('every floor pumpkin can occupy the middle of the stage as well as both sides',()=>{
+ const shots=I.scenarios(9);
+ for(const id of D.propIds){
+  const positions=shots.map(t=>t.set[id].x);
+  assert.ok(positions.some(x=>x<.15)&&positions.some(x=>x>.85),id);
+  assert.ok(positions.some(x=>x>=.25&&x<=.75),id+' should also visibly move into the stage');
+  assert.ok(new Set(positions.map(x=>Math.floor(x*10))).size>=6,id);
+ }
+ for(const t of shots){const xs=D.propIds.map(id=>t.set[id].x).sort((a,b)=>a-b);assert.ok(xs[1]-xs[0]>=.1&&xs[2]-xs[1]>=.1);}
+});
