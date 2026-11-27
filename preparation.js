@@ -131,56 +131,56 @@
      samples[offset+i]+=tone*envelope*volume;
    }
  }
- function addMusicBoxNote(samples,rate,start,midi,volume){
-   const offset=Math.round(start*rate),length=1.42;
+ function addMusicBoxNote(samples,rate,start,hold,midi,volume){
+   const release=.31,length=hold+release,offset=Math.round(start*rate);
    const count=Math.min(Math.round(length*rate),samples.length-offset);
    const step=2*Math.PI*440*2**((midi-69)/12)/rate;
    const {sin,exp,min}=Math;
    for(let i=0;i<count;i++){
      const time=i/rate,phase=step*i;
-     const edge=min(1,time/.041,(length-time)/.18);
-     const body=sin(phase)+.12*sin(phase*.996)+.10*sin(phase*2.006);
-     const strike=.052*sin(phase*3.97)*exp(-time/.05);
-     samples[offset+i]+=volume*edge*(body*exp(-time/.33)+strike);
+     const edge=min(1,time/.033,(length-time)/release);
+     const body=sin(phase)+.07*sin(phase*.999)+.08*sin(phase*2);
+     const strike=.032*sin(phase*3.98)*exp(-time/.06);
+     samples[offset+i]+=volume*edge*(body*exp(-time/.54)+strike);
    }
  }
  function makeScore(ctx){
-   const rate=16000,beat=60/124,bar=4*beat;
-   const harmony=[
-     [40,52,56,59],[43,51,58,61],[44,51,59,66],[44,51,59,66],
-     [37,52,56,59],[43,51,58,61],[44,51,59,66],[35,54,59,63],
-     [40,52,56,59],[42,54,58,61],[44,51,59,63],[44,51,57,59],
-     [37,52,56,59],[43,51,58,61],[44,51,58,65],[42,52,57,59]
+   const rate=16000,tick=60/(124*8),bar=32*tick,tuning=.06;
+   const bass=[
+     [40],[43],[44],[null,39],[37],[39,43],[44],[null,35],
+     [40],[42],[44],[null,42],[37],[39,43],[44,43],[42,35]
    ];
-   // Each pair gives a sixteenth-note position and a music-box pitch.
-   const melody=[
-     [[0,71],[2,68],[6,63]],
-     [[0,70],[4,73],[7,63]],
-     [[0,66],[4,68]],
-     [[8,68],[10,73],[12,71],[14,73]],
-     [[0,71],[2,64],[4,73]],
-     [[0,70],[1,73],[5,63]],
-     [[0,75],[2,66],[6,71]],
-     [[12,65]],
-     [[0,68],[4,63],[6,59]],
-     [[0,70],[2,63],[4,61],[8,71],[10,58]],
-     [[1,66],[3,68],[8,63]],
-     [[0,62],[2,59],[8,73],[10,63]],
-     [[0,68],[2,59],[4,64],[8,68]],
-     [[0,70],[1,61],[8,71],[10,64]],
-     [[0,66],[4,63],[8,71],[10,65]],
-     [[0,70],[3,64],[8,75],[10,73],[14,73]]
+   // Entries preserve the opening's overlapping tones as start tick, hold, pitch and weight.
+   const voicings=[
+     [[0,3,80,3],[0,5,75,5],[0,5,83,5],[0,14,68,5],[0,21,59,4],[2,6,64,3]],
+     [[0,16,70,8],[2,16,63,4]],
+     [[0,5,83,4],[0,22,66,6]],
+     [],
+     [[0,4,83,4],[1,12,64,3]],
+     [[0,15,73,5],[0,16,70,6],[3,11,63,4]],
+     [[0,4,75,4],[1,12,66,5],[12,8,83,6]],
+     [],
+     [[3,29,56,5],[6,17,63,4],[11,20,59,4],[12,10,64,3],[25,39,63,5]],
+     [[2,30,58,5],[5,5,61,3],[14,7,61,4]],
+     [[2,46,54,5],[2,46,59,5],[9,24,63,4],[15,16,68,3],[29,19,56,4]],
+     [[16,3,75,3],[16,16,57,6],[17,15,63,5],[18,14,59,5]],
+     [[2,29,52,5],[2,29,59,5],[8,15,68,3],[20,10,56,3]],
+     [[0,3,70,4],[2,14,61,5],[2,15,55,6],[12,4,51,5],[16,2,83,3],[17,15,58,5],[18,14,64,5],[25,7,61,3]],
+     [[0,16,66,5],[1,15,59,5],[7,9,56,5],[15,17,65,5],[17,15,58,5],[29,3,62,3]],
+     [[2,14,57,6],[2,14,64,4],[16,6,75,8],[18,3,59,4],[19,13,57,5],[20,5,73,3],[20,12,63,4],[23,9,59,5],[26,5,54,5],[28,4,73,5]]
    ];
-   const frames=Math.round(rate*bar*harmony.length);
+   const frames=Math.round(rate*bar*voicings.length);
    const buffer=ctx.createBuffer(1,frames,rate),samples=buffer.getChannelData(0);
-   const voices=new Float32Array(frames+Math.ceil(rate*1.5));
-   harmony.forEach(([root,...chord],index)=>{
+   const voices=new Float32Array(frames+rate);
+   voicings.forEach((notes,index)=>{
      const start=index*bar;
-     addNote(voices,rate,start,bar+.57,root,.0068,.36,bar*2.7);
-     chord.forEach((note,n)=>addNote(voices,rate,start+.09*n,bar+.4,note,[.0022,.0015,.001][n],.48,2.7));
-     for(const [slot,note] of melody[index]){
-       const time=start+slot*beat/4,volume=slot===0?.0105:.0075;
-       addMusicBoxNote(voices,rate,time,note,volume);
+     const span=bar/bass[index].length;
+     bass[index].forEach((note,part)=>{
+       if(note!==null)addNote(voices,rate,start+part*span,span+.42,note+tuning,.0072,.20,span*2.3);
+     });
+     for(const [slot,hold,note,weight] of notes){
+       const volume=weight*(note>=79?.00082:.00145);
+       addMusicBoxNote(voices,rate,start+slot*tick,hold*tick,note+tuning,volume);
      }
    });
    // Carry the final notes and the bass release into the next downbeat.
