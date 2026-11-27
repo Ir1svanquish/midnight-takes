@@ -145,50 +145,39 @@
    }
  }
  function makeScore(ctx){
-   const rate=16000,beat=60/74,bar=4*beat;
-   // Bass root and a soft sustained voicing under each four-beat phrase.
+   const rate=16000,beat=60/116,bar=4*beat;
    const harmony=[
-     [38,50,57,64],[34,53,57,62],[43,55,58,62],[45,52,58,61],
-     [38,53,57,64],[41,53,57,62],[39,55,58,62],[45,52,57,61],
-     [38,50,57,65],[34,53,57,60],[43,55,62,64],[45,52,57,61],
-     [38,53,57,64],[39,55,58,62],[43,53,58,62],[45,52,58,61]
+     [40,52,56,59],[42,54,58,61],[44,51,59,63],[37,53,56,59],
+     [37,52,56,59],[39,55,58,61],[44,51,59,63],[44,51,56,59]
    ];
-   // Music-box phrases in beats. Leave space between the pickup and the reply.
+   // Each pair gives the sixteenth-note position and MIDI pitch.
    const melody=[
-     [[.52,69],[1.25,74],[1.76,77],[2.55,76],[3.34,72]],
-     [[.29,74],[1.34,69],[2.57,65]],
-     [[.76,70],[1.54,74],[2.29,72],[3.29,70]],
-     [[.27,76],[1.17,73],[2.27,69]],
-     [[.52,69],[1.25,74],[1.76,76],[2.55,77],[3.34,76]],
-     [[.29,72],[1.34,69],[2.57,65]],
-     [[.76,67],[1.54,70],[2.29,74],[3.29,75]],
-     [[.33,73],[1.57,69]],
-     [[.52,81],[1.25,77],[1.76,76],[2.55,72]],
-     [[.35,74],[1.57,69],[2.59,65]],
-     [[.76,67],[1.54,70],[2.29,76],[3.29,74]],
-     [[.33,73],[1.2,76],[2.3,69]],
-     [[.52,69],[1.25,74],[1.76,77],[2.55,76],[3.34,72]],
-     [[.28,70],[1.34,67],[2.57,63]],
-     [[.76,65],[1.53,70],[2.31,74],[3.24,72]],
-     [[.3,70],[1.23,69],[2.4,73]]
+     [[0,75],[2,63],[4,68],[6,71],[9,68],[12,63]],
+     [[0,73],[1,63],[4,73],[6,70],[8,63],[11,70],[14,73]],
+     [[0,75],[4,68],[6,71],[9,63],[13,68]],
+     [[0,77],[6,68],[8,75],[10,73],[12,71],[14,73]],
+     [[0,75],[4,68],[6,71],[9,64],[13,68]],
+     [[0,70],[4,68],[6,71],[8,70],[10,61],[14,63]],
+     [[0,75],[4,68],[6,71],[9,63],[13,68]],
+     [[0,71],[4,72],[9,68],[12,71],[14,73]]
    ];
-   const buffer=ctx.createBuffer(1,Math.round(rate*bar*harmony.length),rate),samples=buffer.getChannelData(0);
+   const frames=Math.round(rate*bar*harmony.length);
+   const buffer=ctx.createBuffer(1,frames,rate),samples=buffer.getChannelData(0);
+   const voices=new Float32Array(frames+Math.ceil(rate*1.45));
    harmony.forEach(([root,...chord],index)=>{
      const start=index*bar;
-     chord.forEach((note,n)=>addNote(samples,rate,start+.018*n,bar-.05-.018*n,note,[.008,.006,.004][n],.62,3.4));
-     addNote(samples,rate,start+.015,1.06*beat,root,.022,.035,.34);
-     addNote(samples,rate,start+1.68*beat,.72*beat,root+12,.011,.033,.23);
-     addNote(samples,rate,start+2.52*beat,.92*beat,chord[1]-12,.015,.034,.31);
-     for(const [n,[at,note]] of melody[index].entries()){
-       const time=start+at*beat,volume=n===0?.027:.022;
-       addMusicBoxNote(samples,rate,time,note,volume);
-       addMusicBoxNote(samples,rate,time+.21,note,volume*.14);
+     chord.forEach((note,n)=>addNote(voices,rate,start+.02*n,bar+.27,note,[.007,.005,.004][n],.36,2.4));
+     addNote(voices,rate,start,1.55*beat,root,.021,.028,.32);
+     addNote(voices,rate,start+2*beat,1.05*beat,root+12,.010,.030,.22);
+     for(const [sixteenth,note] of melody[index]){
+       const time=start+sixteenth*beat/4,volume=sixteenth===0?.027:.022;
+       addMusicBoxNote(voices,rate,time,note,volume);
+       addMusicBoxNote(voices,rate,time+.18,note,volume*.12);
      }
    });
-   // Short fades preserve the bar-length loop and remove a boundary click.
-   const fade=Math.round(rate*.018);
-   for(let i=1;i<fade;i++){samples[i]*=i/fade;samples[samples.length-1-i]*=i/fade}
-   samples[0]=samples[samples.length-1]=0;
+   // Carry releases and room reflections across the seam of the one-phrase loop.
+   samples.set(voices.subarray(0,frames));
+   for(let i=frames;i<voices.length;i++)samples[i-frames]+=voices[i];
    return buffer;
  }
  function makeStrike(ctx){

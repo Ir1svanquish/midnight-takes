@@ -332,7 +332,10 @@ test('the score starts once on opening, stays quiet, and shares mute with stage 
  let peak=0,energy=0;
  for(const sample of samples){peak=Math.max(peak,Math.abs(sample));energy+=sample*sample}
  assert.ok(peak<.08&&Math.sqrt(energy/samples.length)>.004);
- assert.equal(samples[0],0);assert.equal(samples.at(-1),0);
+ const edgeRms=part=>Math.sqrt(part.reduce((sum,sample)=>sum+sample*sample,0)/part.length);
+ assert.ok(edgeRms(samples.slice(0,192))>.003,'the release carries into the next phrase');
+ assert.ok(edgeRms(samples.slice(-192))>.003,'the pickup remains audible through the loop boundary');
+ assert.ok(Math.abs(samples[0]-samples.at(-1))<.01,'no level discontinuity at the loop boundary');
  const header=a.el('header .mode-controls').children[0],prep=a.el('.prep-mode-row').children[0];
  prep.click();
  assert.equal(header.getAttribute('aria-pressed'),'false');assert.equal(header.children[0].textContent,'Sound off');assert.equal(gain.value,0);
