@@ -130,7 +130,8 @@ function makeServer(reader,endpoint='http://127.0.0.1:8767',options={}){
     const checkTiming=inductionCase?.difficulty!=='twisted'||I.judgesTiming(inductionCase);
     const sceneryCue=inductionCase?I.normalizeSceneryCue(cue):'';
     if(inductionCase&&(assisted?assisted.slots.some(slot=>rugDepth.test(slot.text)):rugDepth.test(sceneryCue)))return json(200,{unclear:true,reason:'rug-depth'});
-    if(assisted?.cannotMatch(assisted.slots.map(slot=>slot.local),inductionCase.halfRugs))return json(200,{unclear:true,reason:'assist-conflict',cached:false});
+    const assistIssue=assisted?.conditionIssue(assisted.slots.map(slot=>slot.local),inductionCase.halfRugs);
+    if(assistIssue)return json(200,{unclear:true,reason:assistIssue,cached:false});
     if(scene==='director')try{context=D.context(data.current,data.recent)}catch{return json(400,{error:'The previous scene context is invalid. Reload the page.'})}
     const key=JSON.stringify([player,scene,cue,context]);const hit=cache.get(key);
     if(scene!=='induction'&&hit&&hit.until>Date.now())return json(200,{...hit.result,cached:true});
@@ -155,7 +156,8 @@ function makeServer(reader,endpoint='http://127.0.0.1:8767',options={}){
         }
         conditions.push(condition);
        }
-       if(assisted.cannotMatch(conditions,inductionCase.halfRugs))return {unclear:true,reason:'assist-conflict'};
+       const reason=assisted.conditionIssue(conditions,inductionCase.halfRugs);
+       if(reason)return {unclear:true,reason};
        return {policy:assisted.combine(conditions)};
       }
       const r=await read(cue);

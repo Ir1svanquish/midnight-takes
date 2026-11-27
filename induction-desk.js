@@ -17,7 +17,7 @@
  const introKey='midnight.til.intro',tutorialDoneKey='midnight.til.tutorial-complete';
  const readLocal=key=>{try{return localStorage.getItem(key)}catch{return null}};
  const writeLocal=(key,value)=>{try{localStorage.setItem(key,value)}catch{}};
- let useAssist=false,conflictingAssist=false;
+ let useAssist=false,invalidAssist=false;
  const assistKey=()=>state?'midnight.til.assist.'+state.id:null;
  const assistAnswer=()=>({conditions:assistFields.map(field=>field.value),operators:assistOperators.map(field=>field.value),...(state.timingMatters?{phase:assistPhase.value}:{})});
  function layOutAssist(layout){
@@ -41,24 +41,33 @@
   assistPair.setAttribute('aria-label',layout==='right'?'Evaluate conditions 2 and 3 first':'Evaluate conditions 1 and 2 first');
  }
  function updateAssistSuggestions(){
-  const conflicts=state.assist.conflicts??[];
+  const {conflicts=[],coverage=[],branches={}}=state.assist;
   const selected=assistFields.map(field=>field.value.trim().replace(/\s+/g,' ').replace(/\.$/,'').toLowerCase());
-  const operators=assistOperators.map(field=>field.value||'or').join(',');
-  const branches=state.assist.branches?.[operators]??[[]];
-  const canMatch=choices=>branches.some(branch=>{
-   const labels=branch.map(index=>choices[index]);
-   return !conflicts.some(group=>group.every(value=>labels.includes(value)));
-  });
-  conflictingAssist=!canMatch(selected);
-  $('assist-conflict').hidden=!conflictingAssist;
+  const operators=assistOperators.map(field=>field.value);
+  const matchBranches=branches[operators.map(op=>op||'or').join(',')]??[[]];
+  const missBranches=branches[operators.map(op=>op==='or'?'and':'or').join(',')]??[[]];
+  const includesGroup=(labels,groups)=>groups.some(group=>group.every(value=>labels.includes(value)));
+  const canMatch=choices=>matchBranches.some(branch=>!includesGroup(branch.map(index=>choices[index]),conflicts));
+  const inner=state.assist.layout==='right'?1:0;
+  const coversEveryValue=choices=>operators[inner]==='or'&&includesGroup(choices.slice(inner,inner+2),coverage)
+   ||missBranches.every(branch=>includesGroup(branch.map(index=>choices[index]),coverage));
+  const duplicateSlots=selected.map(value=>!!value&&selected.indexOf(value)!==selected.lastIndexOf(value));
+  const repeated=duplicateSlots.includes(true),impossible=!canMatch(selected),unconditional=coversEveryValue(selected);
+  invalidAssist=repeated||impossible||unconditional;
+  const notice=$('assist-conflict');
+  const message=repeated?'Choose a different condition in each box.':impossible?'No set can match this combination. Change a condition or operator.':'These alternatives cover every possibility. Change a condition or operator.';
+  if(notice.textContent!==message)notice.textContent=message;
+  notice.hidden=!invalidAssist;
   assistLists.forEach((list,index)=>{
    const choices=[...selected];choices[index]='';
    const otherChoicesCanMatch=canMatch(choices);
+   const otherChoicesAreConditional=!coversEveryValue(choices);
+   const otherConditions=choices.filter(Boolean);
    for(const option of list.children){
     choices[index]=option.value.toLowerCase();
-    option.disabled=otherChoicesCanMatch&&!canMatch(choices);
+    option.disabled=otherConditions.includes(choices[index])||otherChoicesCanMatch&&!canMatch(choices)||otherChoicesAreConditional&&coversEveryValue(choices);
    }
-   if(conflictingAssist&&otherChoicesCanMatch)assistFields[index].setAttribute('aria-invalid','true');
+   if(duplicateSlots[index]||impossible&&otherChoicesCanMatch||unconditional&&otherChoicesAreConditional)assistFields[index].setAttribute('aria-invalid','true');
    else assistFields[index].removeAttribute('aria-invalid');
   });
  }
@@ -103,7 +112,7 @@
   choice.scrollIntoView({block:'nearest'});
  }
  function restoreAssist(){
-  useAssist=false;conflictingAssist=false;
+  useAssist=false;invalidAssist=false;
   if(!state.assist)return;
   let draft;
   try{draft=JSON.parse(readLocal(assistKey()))}catch{}
@@ -277,7 +286,7 @@
   MidnightPreparation.update({pending:!ready||pending||canceling,resume:!!state&&(hasStarted(state.id)||state.attempts.length>0)});$('prep-difficulty').disabled=!ready||pending||canceling||opening||!canChooseOpeningDifficulty();
   $('count').textContent=w+(w===1?' word':' words')+(n>500?' · '+n+'/600':'');
   const unchanged=state?.attempts.at(-1)?.cue.trim()===prompt.value.trim();
-  const incomplete=useAssist?conflictingAssist||[...assistFields,...assistOperators].some(field=>!field.value.trim())||state.timingMatters&&!assistPhase.value:!prompt.value.trim()||n>600||unchanged;
+  const incomplete=useAssist?invalidAssist||[...assistFields,...assistOperators].some(field=>!field.value.trim())||state.timingMatters&&!assistPhase.value:!prompt.value.trim()||n>600||unchanged;
   $('test-cue').disabled=!ready||locked||finished||incomplete;
   $('test-cue').textContent=pending?'Reading your rule…':'Test on 5 new takes';
   $('test-cue').hidden=!!finished;
@@ -422,6 +431,8 @@
   'assist-slot-2':'I could not read condition 2. Put one scenery or exit clue in each box. No test used.',
   'assist-slot-3':'I could not read condition 3. Put one scenery or exit clue in each box. No test used.',
   'assist-conflict':'No set can match this combination. Change a condition or operator. No test used.',
+  'assist-duplicate':'Choose a different condition in each box. No test used.',
+  'assist-tautology':'These alternatives cover every possibility. Change a condition or operator. No test used.',
   'rug-depth':'Describe how wide the rug is across the stage, using floorboards. No test used.'
  };
  $('test-cue').onclick=async()=>{

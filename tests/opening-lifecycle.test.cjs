@@ -609,6 +609,7 @@ test('Rule assist leaves operator choices independent, keeps brackets fixed and 
   assert.equal(option('Rug spans less than 3 floorboards').disabled,true);
   input(first,'or');
   assert.equal(option('Rug spans less than 3 floorboards').disabled,false);
+  assert.equal(option('Rug spans less than 4 floorboards').disabled,true);
   input(first,'and');
   input(second,secondChoice);
   const restored=await mount({...options,local:a.saved});
@@ -616,6 +617,32 @@ test('Rule assist leaves operator choices independent, keeps brackets fixed and 
   assert.equal(restored.el('assist-operator-second').value,secondChoice);
   assert.equal(restored.el('assist-first').value,clause.value);
  }
+});
+
+test('Rule assist disables a selected condition in other boxes and flags a typed duplicate',async()=>{
+ const a=await mount({difficulty:'twisted',seed:6,played:true,started:true});
+ const form=a.el('rule-assist');
+ const input=(id,value)=>{const field=a.el(id);field.value=value;form.dispatchEvent({type:'input',target:field})};
+ const warmOption=slot=>a.el('assist-options-'+slot).children.find(option=>option.value==='Warm lighting');
+ a.el('rule-assist-toggle').click();
+ input('assist-first','Warm lighting');
+ assert.equal(warmOption('first').disabled,false);
+ assert.equal(warmOption('second').disabled,true);
+ assert.equal(warmOption('third').disabled,true);
+ warmOption('second').click();
+ assert.equal(a.el('assist-second').value,'');
+ input('assist-operator-first','or');
+ input('assist-operator-second','or');
+ input('assist-third','Light on the left');
+ input('assist-second',' WARM  lighting. ');
+ assert.equal(a.el('test-cue').disabled,true);
+ assert.equal(a.el('assist-conflict').hidden,false);
+ assert.match(a.el('assist-conflict').textContent,/different condition/);
+ input('assist-second','Actor exits left');
+ assert.equal(a.el('test-cue').disabled,false);
+ assert.equal(a.el('assist-conflict').hidden,true);
+ input('assist-first','');
+ assert.equal(warmOption('third').disabled,false);
 });
 
 for(const finish of ['solved','exhausted'])test(finish+' starts the next difficulty in place and waits for Play after assembly',async()=>{

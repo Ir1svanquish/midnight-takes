@@ -201,7 +201,7 @@ test('Hard assist applies left, right and flat layouts without a model call for 
   const player=await f.session(),id=player.split('=')[1].split('.')[0],round=I.createCase(seed,'twisted');
   round.until=Date.now()+60000;stored.set(id,round);
   const {body:{case:c}}=await f.request('GET','/api/til',player);
-  assert.deepEqual(Object.keys(c.assist).sort(),['branches','conflicts','layout','suggestions']);
+  assert.deepEqual(Object.keys(c.assist).sort(),['branches','conflicts','coverage','layout','suggestions']);
   assert.equal(c.assist.layout,layout);
   assert.ok(conditions.every(label=>c.assist.suggestions.includes(label)));
   assert.ok(!('target' in c));
@@ -280,8 +280,10 @@ test('Hard assist allows disjoint rug ranges under OR and checks grouped alterna
   const conditions=layout==='right'
    ?['Actor exits left','Rug spans more than 4 floorboards','Rug spans less than 3 floorboards']
    :['Rug spans more than 4 floorboards','Rug spans less than 3 floorboards','Actor exits left'];
-  const submit=operations=>f.post(player,{scene:'induction',assist:{conditions,operators:operations,layout},caseId:c.id,attempt:0});
+  const submit=(operations,clauses=conditions)=>f.post(player,{scene:'induction',assist:{conditions:clauses,operators:operations,layout},caseId:c.id,attempt:0});
   assert.equal((await submit(['and','and'])).body.reason,'assist-conflict');
+  const tautology=conditions.map(value=>value.startsWith('Rug spans')?value.replace(/\d/,'2'):value);
+  assert.equal((await submit(operators,tautology)).body.reason,'assist-tautology');
   const result=await submit(operators);
   assert.equal(result.body.case.attempts.length,1);
   for(const take of result.body.case.attempts[0].takes){
@@ -289,6 +291,19 @@ test('Hard assist allows disjoint rug ranges under OR and checks grouped alterna
    assert.equal(take.pushAt!==null,(rugLength>4||rugLength<3)&&exitDirection==='left');
   }
  }
+});
+test('Hard assist refuses duplicate conditions without spending a guess',async t=>{
+ const I=require('../induction.js'),stored=new Map();let reads=0;
+ const f=await fixture(t,async()=>{reads++;return {policy:{rules:[{when:{field:'lightTemperature',is:'warm'}}]}}},{caseStore:stored});
+ const player=await f.session(),id=player.split('=')[1].split('.')[0],round=I.createCase(6,'twisted');
+ round.id='duplicate-conditions';round.until=Date.now()+60000;stored.set(id,round);
+ const testRule=middle=>f.post(player,{scene:'induction',assist:{conditions:['Warm lighting',middle,'Light on the left'],operators:['or','or'],layout:round.assistLayout},caseId:round.id,attempt:0});
+ for(const middle of ['Warm lighting','The light is not cool','The light feels like late afternoon']){
+  const reply=await testRule(middle);
+  assert.deepEqual(reply.body,{unclear:true,reason:'assist-duplicate',cached:false});
+ }
+ assert.equal(reads,1);
+ assert.equal((await f.request('GET','/api/til',player)).body.case.attempts.length,0);
 });
 test('Hard assist reads a typed slot alone and refuses a compound reading for that slot',async t=>{
  const I=require('../induction.js'),stored=new Map(),seen=[];

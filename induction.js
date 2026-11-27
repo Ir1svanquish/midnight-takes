@@ -548,6 +548,7 @@
  conditionDomains.pumpkinDepthPair=['front','back'].flatMap(large=>['front','back'].flatMap(small=>
   (large===small?[true,false]:[large==='front']).map(ahead=>({largePumpkinDepth:large,smallPumpkinDepth:small,largeAheadOfSmall:ahead}))
  ));
+ const conditionValues=(group,halfRugs)=>group==='rugLength'?rugSpansFor({halfRugs}).map(rugLength=>({rugLength})):conditionDomains[group];
  function assistConflict(conditions,halfRugs){
   const byGroup=new Map();
   for(const e of conditions.filter(Boolean)){
@@ -556,25 +557,26 @@
    byGroup.get(group).push(e);
   }
   for(const [group,terms] of byGroup){
-   const values=group==='rugLength'?rugSpansFor({halfRugs}).map(rugLength=>({rugLength})):conditionDomains[group];
+   const values=conditionValues(group,halfRugs);
    if(!values.some(facts=>terms.every(e=>evaluate(e,facts))))return true;
   }
   return false;
  }
  const assistConflictsByRugs=new Map();
- function assistConflicts(halfRugs){
-  const key=!!halfRugs;
+ function assistConflicts(halfRugs,negated=false){
+  const key=Boolean(halfRugs)+':'+negated;
   if(assistConflictsByRugs.has(key))return assistConflictsByRugs.get(key);
-  const names=(key?assistSuggestions:legacyAssistSuggestions).map(label=>label.toLowerCase());
+  const names=(halfRugs?assistSuggestions:legacyAssistSuggestions).map(label=>label.toLowerCase());
   const conflicts=[];
+  const impossible=conditions=>assistConflict(negated?conditions.map(not):conditions,halfRugs);
   for(let i=0;i<names.length;i++)for(let j=i+1;j<names.length;j++){
    const a=assistAtoms.get(names[i]),b=assistAtoms.get(names[j]),group=conditionGroup(a.field);
    if(group!==conditionGroup(b.field))continue;
-   if(assistConflict([a,b],key)){conflicts.push([names[i],names[j]]);continue;}
+   if(impossible([a,b])){conflicts.push([names[i],names[j]]);continue;}
    // A cycle among three pumpkins can be impossible even if every pair fits.
    if(group==='pumpkinOrder')for(let k=j+1;k<names.length;k++){
     const c=assistAtoms.get(names[k]);
-    if(pumpkinOrders.includes(c.field)&&c.field!==a.field&&c.field!==b.field&&assistConflict([a,b,c],key))conflicts.push([names[i],names[j],names[k]]);
+    if(pumpkinOrders.includes(c.field)&&c.field!==a.field&&c.field!==b.field&&impossible([a,b,c]))conflicts.push([names[i],names[j],names[k]]);
    }
   }
   assistConflictsByRugs.set(key,conflicts);
@@ -613,8 +615,25 @@
    const when=layout==='right'?assistJoin(firstOp,a,assistJoin(secondOp,b,c)):assistJoin(secondOp,assistJoin(firstOp,a,b),c);
    return policy(when,phase);
   };
-  const cannotMatch=(conditions,halfRugs)=>!requireTiming&&branchesFor(layout)[operators.join(',')].every(branch=>assistConflict(branch.map(index=>conditions[index]),halfRugs));
-  return {cue,slots,combine,cannotMatch};
+  const conditionIssue=(conditions,halfRugs)=>{
+   const seen=new Set();
+   for(const condition of conditions.filter(Boolean)){
+    const group=conditionGroup(conditionField(condition));
+    const outcomes=conditionValues(group,halfRugs).map(facts=>Number(evaluate(condition,facts))).join('');
+    const key=group+':'+outcomes;
+    if(seen.has(key))return 'assist-duplicate';
+    seen.add(key);
+   }
+   if(requireTiming)return null;
+   const missesEveryBranch=(clauses,joins)=>branchesFor(layout)[joins.join(',')].every(branch=>assistConflict(branch.map(index=>clauses[index]),halfRugs));
+   if(missesEveryBranch(conditions,operators))return 'assist-conflict';
+   const opposites=conditions.map(condition=>condition&&(condition.not??not(condition)));
+   const inner=layout==='right'?1:0;
+   if(operators[inner]==='or'&&assistConflict(opposites.slice(inner,inner+2),halfRugs))return 'assist-tautology';
+   if(missesEveryBranch(opposites,operators.map(op=>op==='and'?'or':'and')))return 'assist-tautology';
+   return null;
+  };
+  return {cue,slots,combine,conditionIssue};
  }
  const previousPumpkinRules=c=>!c.tutorial&&!c.shuffledPumpkins;
  function publicCase(c){
@@ -622,7 +641,7 @@
   const reveal=c.solved||exhausted;
   const timed=judgesTiming(c);
   const layout=c.assistLayout??'left';
-  const assist=c.difficulty==='twisted'?{layout,suggestions:c.halfRugs?assistSuggestions:legacyAssistSuggestions,...(timed?{}:{conflicts:assistConflicts(c.halfRugs),branches:branchesFor(layout)})}:undefined;
+  const assist=c.difficulty==='twisted'?{layout,suggestions:c.halfRugs?assistSuggestions:legacyAssistSuggestions,...(timed?{}:{conflicts:assistConflicts(c.halfRugs),coverage:assistConflicts(c.halfRugs,true),branches:branchesFor(layout)})}:undefined;
   return {id:c.id,difficulty:c.difficulty,demos:c.demos,attempts:c.attempts.map(({policy,...a})=>a),solved:c.solved,exhausted,limit,rank,...(previousPumpkinRules(c)?{previousPumpkinRules:true}:{}),...(timed?{timingMatters:true}:{}),...(assist?{assist}:{}),...(c.tutorial?{tutorial:true}:{}),...(reveal?{answer:describe(c.target),answerNote:answerNote(c.target.rules[0])}:{})};
  }
  const api={validPolicy,hypothesisKey,fire,matches,judgesTiming,fingerprint,createCase,createTutorialCase,testCase,publicCase,previousPumpkinRules,describe,assistAtom,assistHypothesis,scenarios,facts,atoms,sceneClear,pushTime,needsComparison,simpleColorPolicy,simpleExitPolicy,simplePumpkinOrderPolicy,normalizeLightCue,normalizeSceneryCue};
