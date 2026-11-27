@@ -112,7 +112,9 @@ function makeServer(reader,endpoint='http://127.0.0.1:8767',options={}){
      if(!inductionCase||inductionCase.until<=Date.now()||inductionCase.id!==data.caseId)return json(409,{error:'This case has changed or expired. Reload to continue.'});
      if(useAssist){
       if(inductionCase.difficulty!=='twisted')return json(400,{error:'Rule assist is available on Hard.'});
-      assisted=I.assistHypothesis(data.assist);
+      const layout=inductionCase.assistLayout??'left';
+      if((data.assist?.layout??'left')!==layout)return json(409,{error:'Reload to use this round’s rule layout.'});
+      assisted=I.assistHypothesis(data.assist,layout);
       if(!assisted)return json(400,{error:'Fill each condition and choose both operators and when to push.'});
       data.cue=assisted.cue;
      }

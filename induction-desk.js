@@ -4,7 +4,7 @@
  'use strict';
  const $=id=>document.getElementById(id),Stage=MidnightStage,screen=$('screen'),prompt=$('prompt');
  const assistForm=$('rule-assist'),assistToggle=$('rule-assist-toggle'),assistPhase=$('assist-phase'),assistFields=['assist-first','assist-second','assist-third'].map($);
- const assistOperators=['assist-inner','assist-outer'].map($);
+ const assistOperators=['assist-operator-first','assist-operator-second'].map($),assistPair=$('assist-pair');
  const labels={first:'First call · Easy',standard:'Mixed details · Medium',twisted:'Exit cues · Hard'};
  const results=MidnightResults.mount(modeSignal);
  let shownResult;
@@ -18,11 +18,26 @@
  let useAssist=false;
  const assistKey=()=>state?'midnight.til.assist.'+state.id:null;
  const assistAnswer=()=>({conditions:assistFields.map(field=>field.value),operators:assistOperators.map(field=>field.value),phase:assistPhase.value});
+ function layOutAssist(layout){
+  const [first,second,third]=assistFields,[firstOp,secondOp]=assistOperators,conditions=$('assist-conditions'),order=$('assist-order');
+  order.hidden=layout!=='flat';order.textContent=layout==='flat'?'Apply the operators from top to bottom.':'';
+  if(layout==='flat'){conditions.replaceChildren(first,firstOp,second,secondOp,third);return}
+  if(layout==='right'){
+   assistPair.setAttribute('aria-label','Conditions 2 and 3');
+   assistPair.replaceChildren(second,secondOp,third);
+   conditions.replaceChildren(first,firstOp,assistPair);
+  }else{
+   assistPair.setAttribute('aria-label','Conditions 1 and 2');
+   assistPair.replaceChildren(first,firstOp,second);
+   conditions.replaceChildren(assistPair,secondOp,third);
+  }
+ }
  function restoreAssist(){
   useAssist=false;
   if(!state.assist)return;
   let draft;
   try{draft=JSON.parse(readLocal(assistKey()))}catch{}
+  layOutAssist(state.assist.layout);
   const suggestions=$('assist-options');
   suggestions.replaceChildren();
   for(const label of state.assist.suggestions){
@@ -310,7 +325,7 @@
  };
  $('test-cue').onclick=async()=>{
   if($('test-cue').disabled)return;
-  const input=useAssist?{assist:assistAnswer()}:{cue:prompt.value},id=state.id,attempt=state.attempts.length;stop();pending=true;committed=false;controls();say('Reading your hypothesis. The next five takes are still hidden.');
+  const input=useAssist?{assist:{...assistAnswer(),layout:state.assist.layout}}:{cue:prompt.value},id=state.id,attempt=state.attempts.length;stop();pending=true;committed=false;controls();say('Reading your hypothesis. The next five takes are still hidden.');
   try{await trip.run({read:async signal=>{const result=await MidnightReadback.read({scene:'induction',...input,caseId:id,attempt},signal);if(result.case){saveResult(result.case);if(!modeSignal?.aborted){committed=true;controls()}}return result},valid:r=>!!r.case,
    onInvalid:r=>say(unclearReplies[r.reason]||'I could not turn that into a rule. Describe which scenery should make the ghost push. No test used.'),
    onError:e=>{const needsRewording=e.code==='INVALID_RESPONSE';say(needsRewording?'The ghost could not read the rule. Try rephrasing it. No test used.':e.message+' No result received. Reconnect if this persists.');$('reconnect').hidden=needsRewording},

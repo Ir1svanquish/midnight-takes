@@ -269,7 +269,9 @@
   selected.push(chooseClue(movedRemaining.length?movedRemaining:remaining,fitting,cap).take);
   const demos=shuffle(selected,random).map(t=>({...t,expectedAt:fire(target,t)}));
   const openingStyle=rng(seed^0x15fee3)()<.3?'familiar':'challenge';
-  return {seed,difficulty,shuffledPumpkins:true,openingStyle,target,shortcut,pool,demos,attempts:[],solved:false,used:new Set(demos.map(fingerprint))};
+  const assistLayout=difficulty==='twisted'?pick(['left','flat','right'],rng(seed^0x6a4d79)):undefined;
+  if(assistLayout==='right')target.rules[0].when.all.reverse();
+  return {seed,difficulty,shuffledPumpkins:true,openingStyle,assistLayout,target,shortcut,pool,demos,attempts:[],solved:false,used:new Set(demos.map(fingerprint))};
  }
  let tutorialLayouts;
  function tutorialScenes(){return tutorialLayouts??=scenarios(50913,false,'fixed').slice(0,3+limit*4)}
@@ -460,7 +462,7 @@
   const expression=rule?.when;
   return (expression?.field||expression?.not?.field)&&validExpression(expression)?expression:null;
  }
- function assistHypothesis(answer){
+ function assistHypothesis(answer,layout){
   const {conditions,operators,phase}=answer||{};
   if(!Array.isArray(conditions)||conditions.length!==3||conditions.some(c=>typeof c!=='string'||!c.trim()||Array.from(c).length>120))return null;
   if(!Array.isArray(operators)||operators.length!==2||operators.some(op=>typeof op!=='string'||!Object.hasOwn(assistOperators,op))||!['before','after'].includes(phase))return null;
@@ -471,13 +473,21 @@
    const local=alias||assistAtom((simpleColorPolicy(cue)||simplePumpkinOrderPolicy(cue))?.rules[0]);
    return {text:alias?describeExpression(alias):text,cue,local};
   });
-  const [first,second,third]=slots.map(slot=>slot.text),[inside,outside]=operators;
-  const cue='Push '+phase+' the actor leaves if (('+first+' '+assistOperators[inside]+' '+second+') '+assistOperators[outside]+' '+third+'). Otherwise, keep still.';
-  return {cue,slots,combine:([a,b,c])=>a&&b&&c&&policy(assistJoin(outside,assistJoin(inside,a,b),c),phase)};
+  const [first,second,third]=slots.map(slot=>slot.text),[firstOp,secondOp]=operators;
+  const joinText=(op,a,b)=>a+' '+assistOperators[op]+' '+b;
+  const left=joinText(firstOp,first,second);
+  const text=layout==='right'?joinText(firstOp,first,'('+joinText(secondOp,second,third)+')'):joinText(secondOp,layout==='left'?'('+left+')':left,third);
+  const cue='Push '+phase+' the actor leaves if '+text+'. Otherwise, keep still.';
+  const combine=([a,b,c])=>{
+   if(!a||!b||!c)return null;
+   const when=layout==='right'?assistJoin(firstOp,a,assistJoin(secondOp,b,c)):assistJoin(secondOp,assistJoin(firstOp,a,b),c);
+   return policy(when,phase);
+  };
+  return {cue,slots,combine};
  }
  function publicCase(c){
   const exhausted=!c.solved&&c.attempts.length>=limit,rank=c.solved?{stars:limit-c.attempts.length+1,label:['A natural.','Sharp eye.','Great deduction.','Well reasoned.','Found the thread.','Just in time.'][c.attempts.length-1]}:null;
-  return {id:c.id,difficulty:c.difficulty,demos:c.demos,attempts:c.attempts.map(({policy,...a})=>a),solved:c.solved,exhausted,limit,rank,...(c.difficulty==='twisted'?{assist:{suggestions:assistSuggestions}}:{}),...(c.tutorial?{tutorial:true}:{}),...(c.solved||exhausted?{answer:describe(c.target)}:{})};
+  return {id:c.id,difficulty:c.difficulty,demos:c.demos,attempts:c.attempts.map(({policy,...a})=>a),solved:c.solved,exhausted,limit,rank,...(c.difficulty==='twisted'?{assist:{layout:c.assistLayout??'left',suggestions:assistSuggestions}}:{}),...(c.tutorial?{tutorial:true}:{}),...(c.solved||exhausted?{answer:describe(c.target)}:{})};
  }
  const api={validPolicy,hypothesisKey,fire,matches,fingerprint,createCase,createTutorialCase,testCase,publicCase,describe,assistAtom,assistHypothesis,scenarios,facts,atoms,sceneClear,pushTime,needsComparison,simpleColorPolicy,simpleExitPolicy,simplePumpkinOrderPolicy,normalizeLightCue,normalizeSceneryCue};
  if(typeof module!=='undefined')module.exports=api;root.MidnightInduction=api;

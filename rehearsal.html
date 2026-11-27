@@ -33,14 +33,17 @@
     <div class="guess-budget"><span id="guess-budget">0 / 6 guesses</span><span id="guess-marks" role="group" aria-label="Guess results"></span></div>
     <div class="labelrow"><label id="hypothesis-label" for="prompt">Your hypothesis</label><div class="hypothesis-meta"><span id="count">0 words</span><button id="rule-assist-toggle" type="button" aria-expanded="false" aria-controls="rule-assist" hidden>Rule assist</button></div></div>
     <textarea id="prompt" rows="4" maxlength="600" spellcheck="false" placeholder="Push the chair when… Otherwise, keep still." aria-describedby="cue-help" disabled></textarea>
-    <fieldset id="rule-assist" aria-label="Rule assist" hidden disabled>
-     <div class="assist-pair" role="group" aria-label="Grouped conditions">
-      <input id="assist-first" list="assist-options" maxlength="120" aria-label="First condition" placeholder="First condition" autocomplete="off">
-      <select id="assist-inner" class="assist-link" aria-label="Operator inside the brackets"><option value="">Choose operator</option><option value="and">AND</option><option value="or">OR</option><option value="and-not">AND NOT</option></select>
-      <input id="assist-second" list="assist-options" maxlength="120" aria-label="Second condition" placeholder="Second condition" autocomplete="off">
+    <fieldset id="rule-assist" aria-label="Rule assist" aria-describedby="assist-order" hidden disabled>
+     <div id="assist-conditions">
+      <div id="assist-pair" class="assist-pair" role="group" aria-label="Conditions 1 and 2">
+       <input id="assist-first" list="assist-options" maxlength="120" aria-label="First condition" placeholder="First condition" autocomplete="off">
+       <select id="assist-operator-first" class="assist-link" aria-label="First operator"><option value="">Choose operator</option><option value="and">AND</option><option value="or">OR</option><option value="and-not">AND NOT</option></select>
+       <input id="assist-second" list="assist-options" maxlength="120" aria-label="Second condition" placeholder="Second condition" autocomplete="off">
+      </div>
+      <select id="assist-operator-second" class="assist-link" aria-label="Second operator"><option value="">Choose operator</option><option value="and">AND</option><option value="or">OR</option><option value="and-not">AND NOT</option></select>
+      <input id="assist-third" list="assist-options" maxlength="120" aria-label="Third condition" placeholder="Third condition" autocomplete="off">
      </div>
-     <select id="assist-outer" class="assist-link" aria-label="Operator after the brackets"><option value="">Choose operator</option><option value="and">AND</option><option value="or">OR</option><option value="and-not">AND NOT</option></select>
-     <input id="assist-third" list="assist-options" maxlength="120" aria-label="Third condition" placeholder="Third condition" autocomplete="off">
+     <p id="assist-order" hidden></p>
      <datalist id="assist-options"></datalist>
      <div class="assist-timing">
       <label for="assist-phase">Push timing</label>
