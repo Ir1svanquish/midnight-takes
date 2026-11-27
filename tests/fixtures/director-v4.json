@@ -1,0 +1,124 @@
+{
+  "target": {
+    "pumpkin": {
+      "x": 0.7534722222222222,
+      "y": 0.225,
+      "facing": "left"
+    },
+    "chair": {
+      "x": 0.1875,
+      "y": 0.4
+    },
+    "light": {
+      "x": 0.8125,
+      "y": 0.825,
+      "width": 0.8428571428571429,
+      "warmth": 0.78,
+      "intensity": 0.72
+    }
+  },
+  "save": {
+    "scoreUnit": "words",
+    "seed": 123,
+    "current": {
+      "pumpkin": {
+        "x": 0.6006944444444444,
+        "y": 0.9,
+        "facing": "left"
+      },
+      "chair": {
+        "x": 0.1840277777777778,
+        "y": 0.575
+      },
+      "light": {
+        "x": 0.3645833333333333,
+        "y": 0.525,
+        "width": 0.5857142857142857,
+        "warmth": 0.22,
+        "intensity": 0.76
+      }
+    },
+    "spent": 11,
+    "words": 2,
+    "reads": 1,
+    "takes": 1,
+    "memory": [
+      {
+        "cue": "chair right",
+        "before": {
+          "pumpkin": {
+            "x": 0.6006944444444444,
+            "y": 0.9,
+            "facing": "left"
+          },
+          "chair": {
+            "x": 0.08333333333333333,
+            "y": 0.575
+          },
+          "light": {
+            "x": 0.3645833333333333,
+            "y": 0.525,
+            "width": 0.5857142857142857,
+            "warmth": 0.22,
+            "intensity": 0.76
+          }
+        },
+        "after": {
+          "pumpkin": {
+            "x": 0.6006944444444444,
+            "y": 0.9,
+            "facing": "left"
+          },
+          "chair": {
+            "x": 0.1840277777777778,
+            "y": 0.575
+          },
+          "light": {
+            "x": 0.3645833333333333,
+            "y": 0.525,
+            "width": 0.5857142857142857,
+            "warmth": 0.22,
+            "intensity": 0.76
+          }
+        }
+      }
+    ],
+    "history": [
+      {
+        "cue": "chair right",
+        "status": "applied",
+        "reply": "Moved the chair right.",
+        "cost": 19,
+        "delta": 15,
+        "quality": 0.6999999999999993,
+        "similarity": 24.9,
+        "score": 601
+      }
+    ],
+    "wrapped": false,
+    "last": {
+      "delta": 15,
+      "quality": 0.6999999999999993,
+      "cost": 19
+    },
+    "crewOnSet": false,
+    "prior": {
+      "pumpkin": {
+        "x": 0.6006944444444444,
+        "y": 0.9,
+        "facing": "left"
+      },
+      "chair": {
+        "x": 0.08333333333333333,
+        "y": 0.575
+      },
+      "light": {
+        "x": 0.3645833333333333,
+        "y": 0.525,
+        "width": 0.5857142857142857,
+        "warmth": 0.22,
+        "intensity": 0.76
+      }
+    }
+  }
+}

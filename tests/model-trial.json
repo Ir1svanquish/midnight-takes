@@ -1,0 +1,158 @@
+{
+  "method": "One batch per explicitly selected Kiro CLI model. Same tool-free agent, same ordered English cues, no call sheet and no seed. Exact structured decisions before validation. Rates are CLI multipliers, not measured charges.",
+  "rateMultipliers": {
+    "minimax-m2.5": 0.25,
+    "qwen3-coder-next": 0.05
+  },
+  "cases": [
+    {
+      "scene": "studio",
+      "cue": "Keep the chair still till our star is off camera, then nudge it.",
+      "expected": {
+        "on": "exit",
+        "delay": 0,
+        "only": "all"
+      },
+      "minimax-m2.5": {
+        "on": "exit",
+        "delay": 0,
+        "only": "all"
+      },
+      "qwen3-coder-next": {
+        "unclear": true
+      }
+    },
+    {
+      "scene": "studio",
+      "cue": "Two beats? No. Two seconds after the bell, slide it on mint takes only.",
+      "expected": {
+        "on": "bell",
+        "delay": 2,
+        "only": "mint"
+      },
+      "minimax-m2.5": {
+        "on": "bell",
+        "delay": 2,
+        "only": "mint"
+      },
+      "qwen3-coder-next": {
+        "on": "bell",
+        "delay": 2,
+        "only": "mint"
+      }
+    },
+    {
+      "scene": "studio",
+      "cue": "Don't move that chair at all.",
+      "expected": {
+        "on": "never",
+        "delay": 0,
+        "only": "all"
+      },
+      "minimax-m2.5": {
+        "on": "never",
+        "delay": 0,
+        "only": "all"
+      },
+      "qwen3-coder-next": {
+        "on": "never",
+        "delay": 0,
+        "only": "all"
+      }
+    },
+    {
+      "scene": "studio",
+      "cue": "Do whatever the call sheet wants.",
+      "expected": {
+        "unclear": true
+      },
+      "minimax-m2.5": {
+        "unclear": true
+      },
+      "qwen3-coder-next": {
+        "unclear": true
+      }
+    },
+    {
+      "scene": "lost",
+      "cue": "Give props back by ticket. Check marks for ties; shelve anything still in doubt.",
+      "expected": {
+        "single": "give",
+        "duplicate": "verify",
+        "unresolved": "hold",
+        "holdColor": "none"
+      },
+      "minimax-m2.5": {
+        "single": "give",
+        "duplicate": "verify",
+        "unresolved": "hold",
+        "holdColor": "none"
+      },
+      "qwen3-coder-next": {
+        "single": "give",
+        "duplicate": "verify",
+        "unresolved": "hold"
+      }
+    },
+    {
+      "scene": "lost",
+      "cue": "Blue stays here. Everyone else gets their prop on the first matching ticket.",
+      "expected": {
+        "single": "give",
+        "duplicate": "give",
+        "unresolved": "give",
+        "holdColor": "blue"
+      },
+      "minimax-m2.5": {
+        "single": "give",
+        "duplicate": "give",
+        "unresolved": "give",
+        "holdColor": "blue"
+      },
+      "qwen3-coder-next": {
+        "single": "give",
+        "duplicate": "give",
+        "unresolved": "give",
+        "holdColor": "blue"
+      }
+    },
+    {
+      "scene": "lost",
+      "cue": "Hold double bookings; give out the rest.",
+      "expected": {
+        "single": "give",
+        "duplicate": "hold",
+        "unresolved": "hold",
+        "holdColor": "none"
+      },
+      "minimax-m2.5": {
+        "single": "give",
+        "duplicate": "hold",
+        "unresolved": "hold",
+        "holdColor": "none"
+      },
+      "qwen3-coder-next": {
+        "single": "give",
+        "duplicate": "hold",
+        "unresolved": "give"
+      }
+    },
+    {
+      "scene": "studio",
+      "cue": "Move the chair a second before the bell.",
+      "expected": {
+        "unclear": true
+      },
+      "minimax-m2.5": {
+        "on": "bell",
+        "delay": -1,
+        "only": "all"
+      },
+      "qwen3-coder-next": {
+        "on": "bell",
+        "delay": 1,
+        "only": "all"
+      }
+    }
+  ]
+}

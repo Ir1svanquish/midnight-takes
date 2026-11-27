@@ -1,0 +1,355 @@
+/* Private scenery rules. Only the public demonstration films leave the server. */
+(function(root){
+ 'use strict';
+ const D=typeof module==='object'?require('./director-engine.js'):root.MidnightDirector;
+ const pushTime=1.4,limit=6;
+ const pacing={first:{opening:7,focused:3},standard:{opening:52,focused:2},twisted:{opening:0,focused:1}};
+ const colors={amber:'#ffb04e',coral:'#ff7963',ice:'#76b9ff',mint:'#72efcd'};
+ const rugSpans=[1.5,2,2.5,3,3.5,4,4.5,5];
+ const fields={lightTemperature:['warm','cool'],lightColor:Object.keys(colors),lightSide:['left','right'],exitDirection:['left','right'],actorDepth:['front','back'],largePumpkinDepth:['front','back'],mediumPumpkinDepth:['front','back'],smallPumpkinDepth:['front','back'],largeAheadOfSmall:[true,false]};
+ const plain=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+ const exact=(v,keys)=>plain(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
+ function validExpression(e,depth=0){
+  if(depth>4)return false;if(typeof e==='boolean')return true;
+  if(exact(e,['field','is']))return Object.hasOwn(fields,e.field)&&fields[e.field].includes(e.is);
+  if(exact(e,['field','op','value']))return e.field==='rugLength'&&['gt','gte','lt','lte','eq'].includes(e.op)&&Number.isFinite(e.value)&&e.value>=.5&&e.value<=8;
+  if(exact(e,['not']))return validExpression(e.not,depth+1);
+  for(const op of ['all','any'])if(exact(e,[op]))return Array.isArray(e[op])&&e[op].length>=2&&e[op].length<=3&&e[op].every(x=>validExpression(x,depth+1));
+  return false;
+ }
+ function validPolicy(p){return exact(p,['rules'])&&Array.isArray(p.rules)&&p.rules.length<=4&&p.rules.every(r=>(exact(r,['when'])||exact(r,['when','phase'])&&['before','after'].includes(r.phase))&&validExpression(r.when))}
+ function facts(t){
+  const s=t.set,lightColor=Object.entries(colors).sort((a,b)=>distance(a[1],s.light.color)-distance(b[1],s.light.color))[0][0];
+  return {lightColor,lightTemperature:['amber','coral'].includes(lightColor)?'warm':'cool',lightSide:s.light.x<.5?'left':'right',rugLength:s.rug.span,exitDirection:t.departure?.direction,actorDepth:s.pumpkin.y>.5?'front':'back',largePumpkinDepth:s.largePumpkin.y>.5?'front':'back',mediumPumpkinDepth:s.mediumPumpkin.y>.5?'front':'back',smallPumpkinDepth:s.smallPumpkin.y>.5?'front':'back',largeAheadOfSmall:s.largePumpkin.y>s.smallPumpkin.y};
+ }
+ function distance(a,b){return [1,3,5].reduce((n,i)=>n+(parseInt(a.slice(i,i+2),16)-parseInt(b.slice(i,i+2),16))**2,0)}
+ function evaluate(e,f){
+  if(typeof e==='boolean')return e;
+  if(Object.hasOwn(e,'field')){const v=f[e.field];if(Object.hasOwn(e,'is'))return v===e.is;return e.op==='gt'?v>e.value:e.op==='gte'?v>=e.value:e.op==='lt'?v<e.value:e.op==='lte'?v<=e.value:Math.abs(v-e.value)<1e-8}
+  if(e.not!==undefined)return !evaluate(e.not,f);return e.all?e.all.every(x=>evaluate(x,f)):e.any.some(x=>evaluate(x,f));
+ }
+ function fire(p,t){
+  if(!validPolicy(p))throw Error('Invalid scenery rule.');const f=facts(t),timeline=D.inductionTimeline(t);
+  const times=p.rules.filter(r=>evaluate(r.when,f)).map(r=>r.phase==='after'?timeline.afterAt:t.temporal||r.phase==='before'?timeline.beforeAt:pushTime);
+  return times.length?Math.min(...times):null;
+ }
+ const matches=(actual,wanted,t)=>t?(t.temporal?D.inductionPhase(t,actual)===D.inductionPhase(t,wanted):(actual!==null)===(wanted!==null)):actual===wanted;
+ const fingerprint=t=>JSON.stringify([t.set,t.departure]);
+ function rng(seed){let a=seed>>>0;return ()=>{a+=0x6D2B79F5;let t=a;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return ((t^t>>>14)>>>0)/4294967296}}
+ const pick=(list,random)=>list[Math.floor(random()*list.length)];
+ function shuffle(a,random){for(let i=a.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+ const eq=(field,is)=>({field,is}),not=x=>({not:x}),and=(...all)=>({all}),or=(...any)=>({any}),policy=(when,phase)=>({rules:[{when,...(phase?{phase}:{})}]});
+ const colorNames=new Map(Object.entries({
+  amber:['amber','orange','orangey','orangish','orange-ish','gold','golden','goldish','golden yellow','yellow','yellowish','yellow-ish','yellow-orange','yellow orange'],
+  coral:['coral','red','reddish','red-ish','pink','pinkish','pink-ish','rosy','salmon','salmon pink','red-orange','red orange','peach','peachy'],
+  ice:['ice','blue','bluish','blueish','blue-ish','ice blue','icy blue','icy','pale blue','light blue','sky blue'],
+  mint:['mint','minty','green','greenish','green-ish','mint green','teal','turquoise','aqua','seafoam','sea foam','cyan-green','blue-green','blue green'],
+  warm:['warm','warmish','warm-ish','warmer','sunset'],
+  cool:['cool','coolish','cool-ish','cooler','cold','coldish','cold-ish','colder']
+ }).flatMap(([color,aliases])=>aliases.map(alias=>[alias,color])));
+ const colorTerms=[...colorNames.keys()].sort((a,b)=>b.length-a.length).map(alias=>alias.replaceAll(' ',String.raw`\s+`)).join('|');
+ const approximation=String.raw`(?:(?:a\s+(?:bit|little|hint|touch)(?:\s+of)?|kind\s+of|sort\s+of|kinda|slightly|somewhat|rather|fairly|pretty|mostly|quite|very)\s+)*`;
+ const colorDescription=String.raw`${approximation}(${colorTerms})(?:[- ](?:colou?red|toned|hued|looking))?`;
+ const lightNoun='lights?|lighting|glow';
+ const colorAfterLight=new RegExp(String.raw`\b(${lightNoun})\s+(?:is|are|looks?|seems?|appears?|feels?|leans?(?:\s+towards?)?)\s+(not\s+)?${colorDescription}\b`,'gi');
+ const lightWithTint=new RegExp(String.raw`\b(${lightNoun})\s+(?:has|gives(?:\s+off)?)\s+(?:a\s+)?${colorDescription}\s+(?:tint|hue|cast|tone|glow)\b`,'gi');
+ const colorBeforeLight=new RegExp(String.raw`\b${colorDescription}(?=\s+(?:stage\s+)?(?:${lightNoun})\b)`,'gi');
+ const wholeColorDescription=new RegExp('^'+colorDescription+'$','i');
+ const canonicalColor=alias=>colorNames.get(alias.toLowerCase().replace(/\s+/g,' '));
+ function normalizeLightCue(cue){
+  const lightIs=noun=>noun+(noun.toLowerCase()==='lights'?' are ':' is ');
+  return cue.replace(colorAfterLight,(_,noun,negative,alias)=>lightIs(noun)+(negative??'')+canonicalColor(alias))
+   .replace(lightWithTint,(_,noun,alias)=>lightIs(noun)+canonicalColor(alias))
+   .replace(colorBeforeLight,(_,alias)=>canonicalColor(alias));
+ }
+ const actorAlias=/\b(?:pumpkin(?:[- ]headed)? (?:guy|performer|character)|hatted performer|(?:guy|man|performer) in the (?:witch['’]s )?hat)\b/gi;
+ const sizeAliases={
+  large:['large','largest','big','biggest'],medium:['medium','medium-size','medium-sized','medium sized','midsize','mid-size','mid-sized','middle-sized'],small:['small','smallest','little','tiny']
+ };
+ const pumpkinSizes=new Map(Object.entries(sizeAliases).flatMap(([size,names])=>names.map(name=>[name,size])));
+ const sizeWords=[...pumpkinSizes.keys()].sort((a,b)=>b.length-a.length).join('|');
+ const floorPumpkin=new RegExp(String.raw`\b(${sizeWords})\s+(?:(?:floor|decorative)\s+)?(?:pumpkin(?!\s+(?:actor|man|person|guy|performer)\b)|gourd(?:\s+ornament)?|jack[- ]+o['’]?[- ]+lantern)(?:\s+on\s+the\s+floor)?\b`,'gi');
+ const departureThroughWing=/\b(is off|has (?:left|exited|gone off)|exits?|leaves?|walks? off|walks? out|goes off|goes out|heads out)\s+(?:via|through|out of)\s+(?:the\s+)?(left|right)(?:[- ]hand)?\s+(?:side\s+)?(?:wing|curtain)\b/gi;
+ const acrossUnits='floorboards?|boards?|planks?|tiles?|squares?';
+ const coupleOfBoards=new RegExp(String.raw`\ba couple(?: of)?(?=\s+(?:${acrossUnits})\b)`,'gi');
+ const measuredRug=new RegExp(String.raw`\brug\s+(?:stretches|extends|runs|covers|spans|is)\s+(over|more than|longer than|wider than|under|less than|shorter than|narrower than|at least|at most)\s+(\d+(?:\.\d+)?)\s+(?:${acrossUnits})\s+(?:wide|across)\b`,'gi');
+ const rugComparators={'over':'longer than','more than':'longer than','wider than':'longer than','under':'shorter than','less than':'shorter than','narrower than':'shorter than'};
+ function normalizeSceneryCue(cue){
+  return cue.replace(actorAlias,'pumpkin actor')
+   .replace(floorPumpkin,(_,size)=>pumpkinSizes.get(size.toLowerCase())+' floor pumpkin')
+   .replace(/\b(?:farther|further|more)\s+downstage\b/gi,'closer to the audience')
+   .replace(/\bdownstage\b|\b(?:by|at|near)\s+(?:the\s+)?footlights\b/gi,'near the audience')
+   .replace(/\bupstage\b/gi,'at the back of the stage')
+   .replace(departureThroughWing,(_,verb,side)=> (/^(?:is off|has )/i.test(verb)?'has exited ':'exits ')+side.toLowerCase())
+   .replace(/\b(?:carpet|mat)\b/gi,'rug').replace(coupleOfBoards,'2')
+   .replace(measuredRug,(_,comparison,boards)=>'rug is '+(rugComparators[comparison.toLowerCase()]??comparison)+' '+boards+' floorboards')
+   .replace(/\b(?:give the chair a (?:little )?(?:nudge|shove|push)|(?:nudge|scoot|shove) the chair)\b/gi,'push the chair');
+ }
+ const pushPhrase='(?:only )?(?:push|move)(?: the chair| it)?';
+ const pushThenCondition=new RegExp('^'+pushPhrase+' (?:only )?(?:if|when|whenever|on) (.+)$');
+ const conditionThenPush=new RegExp('^(?:if|when|whenever|on) (.+), (?:then )?'+pushPhrase+'$');
+ const timedExit='(before|after|once|as|while) (?:the )?(?:pumpkin[ -]?(?:actor|man|person)|actor|performer|character|he|they) (?:has )?exit(?:s|ed)? (left|right)';
+ const timedExitThenPush=new RegExp('^'+timedExit+', (?:then )?'+pushPhrase+'$');
+ const pushThenTimedExit=new RegExp('^'+pushPhrase+' '+timedExit+'$');
+ function simplePushText(cue){
+  const text=cue.toLowerCase().trim().replaceAll('’',"'").replace(/\s+/g,' ').replace(/[.!]$/,'');
+  const [condition,otherwise,...extra]=text.split(/[.,;]?\s+otherwise,?\s+/);
+  if(extra.length||otherwise&&!/^(?:don't|do not|(?:don't|do not) (?:push|move)(?: the chair)?|keep still|keep the chair still|stay still|leave the chair still|hold)$/.test(otherwise))return '';
+  return condition;
+ }
+ function simpleExitPolicy(cue){
+  const text=simplePushText(cue);
+  const match=timedExitThenPush.exec(text)??pushThenTimedExit.exec(text);
+  if(!match)return null;
+  const [,timing,direction]=match;
+  return policy(eq('exitDirection',direction),timing==='after'||timing==='once'?'after':'before');
+ }
+ function simpleColorPolicy(cue){
+  const condition=simplePushText(normalizeLightCue(cue));
+  const phrase=(pushThenCondition.exec(condition)??conditionThenPush.exec(condition))?.[1];
+  if(!phrase)return null;
+  const subject=/^(?:the )?(?:stage )?(?:lights?|lighting|glow) (?:is|are) (not )?(.+)$/.exec(phrase);
+  const noun=/^(?:(?:there is|there's|it is|it's) )?(?:a |an |some )?(.+) (?:stage )?(?:lights?|lighting|glow)$/.exec(phrase);
+  const terms=(subject?.[2]??noun?.[1])?.split(' or ');
+  if(!terms||terms.length>3||(subject?.[1]&&terms.length>1))return null;
+  const predicates=[];
+  for(const term of terms){
+   const alias=wholeColorDescription.exec(term)?.[1];
+   if(!alias)return null;
+   const color=canonicalColor(alias);
+   predicates.push(eq(fields.lightTemperature.includes(color)?'lightTemperature':'lightColor',color));
+  }
+  const when=predicates.length>1?or(...predicates):predicates[0];
+  return policy(subject?.[1]?not(when):when);
+ }
+ function sceneClear(s){
+  if(Math.abs(D.propGeometry('largePumpkin',s.largePumpkin).y-D.propGeometry('smallPumpkin',s.smallPumpkin).y)<10)return false;
+  if(!D.propsClear(s)||![1.8,2.2].every(time=>D.propsClear(D.inductionFrame({set:s,pushAt:pushTime},time).set)))return false;
+  const g=D.inductionFrame({set:s,pushAt:null},0).ghost;
+  const box={left:g.x,top:g.y,width:54*g.scale,height:66*g.scale};
+  const clear=(a,b)=>a.left+a.width+4<b.left||b.left+b.width+4<a.left||a.top+a.height+3<b.top||b.top+b.height+3<a.top;
+  return ['pumpkin',...D.propIds].every(id=>clear(box,D.propIds.includes(id)?D.propGeometry(id,s[id]):D.castGeometry(id,s[id])))&&box.left>45;
+ }
+ function scenarios(seed,temporal=false){
+  const random=rng(seed),out=[],round=n=>+n.toFixed(3),between=(a,b)=>round(a+(b-a)*random());
+  const depth=()=>random()<.5?between(.06,.38):between(.62,.94);
+  for(let attempt=0;out.length<400&&attempt<16000;attempt++){
+   const hue=pick(Object.keys(colors),random),span=pick(rugSpans,random);
+   const set={pumpkin:{x:between(.1,.17),y:depth(),facing:pick(['left','right'],random)},chair:{x:between(.53,.59),y:between(.23,.6)},
+    largePumpkin:{x:between(0,.06),y:depth()},smallPumpkin:{x:between(.94,1),y:depth()},mediumPumpkin:{x:between(.83,.88),y:depth()},
+    light:{x:random()<.5?between(.17,.33):between(.67,.83),y:between(.4,.8),color:colors[hue]},
+    rug:{span}};
+   if(sceneClear(set))out.push({induction:true,set,temporal,departure:{direction:pick(['left','right'],random),startAt:between(1.1,1.7),speed:between(72,88)}});
+  }
+  if(out.length<400)throw Error('Could not compose enough clear scenery.');
+  return out;
+ }
+ function atoms(e){return typeof e==='boolean'?[]:e.field?[e]:e.not?atoms(e.not):(e.all||e.any).flatMap(atoms)}
+ function atomOptions(difficulty){
+  const exits=difficulty==='twisted'?[]:fields.exitDirection.map(side=>eq('exitDirection',side));
+  return [eq('lightTemperature','warm'),eq('lightTemperature','cool'),
+   ...[2,3,4].flatMap(value=>['gt','lt'].map(op=>({field:'rugLength',op,value}))),...exits,
+   ...['front','back'].map(x=>eq('actorDepth',x)),...['front','back'].map(x=>eq('largePumpkinDepth',x)),
+   eq('largeAheadOfSmall',true),eq('largeAheadOfSmall',false),eq('lightSide','left'),eq('lightSide','right')];
+ }
+ const candidateRules=new Map();
+ function ruleOptions(difficulty){
+  if(candidateRules.has(difficulty))return candidateRules.get(difficulty);
+  const choices=atomOptions(difficulty),options=[];
+  if(difficulty==='first')options.push(...choices.map(when=>({when})));
+  for(let i=0;difficulty!=='first'&&i<choices.length;i++)for(let j=i+1;j<choices.length;j++){
+   const a=choices[i],b=choices[j];if(a.field===b.field)continue;
+   if(difficulty==='standard'){options.push({when:and(a,b)},{when:or(a,b)});continue;}
+   for(const side of fields.exitDirection)for(const phase of ['before','after']){
+    const exit=eq('exitDirection',side);
+    for(const when of [and(a,not(b)),and(b,not(a)),or(a,b)])options.push({when:and(when,exit),phase});
+   }
+  }
+  candidateRules.set(difficulty,options);return options;
+ }
+ function observation(t,at){return {take:t,facts:facts(t),outcome:at===null?'still':t.temporal?D.inductionPhase(t,at):'push'};}
+ function agrees(rule,row){return evaluate(rule.when,row.facts)?row.outcome===(rule.phase||'push'):row.outcome==='still';}
+ function chooseClue(rows,rules,cap,preferContrast=false){
+  let best=null,bestScore=-Infinity;
+  for(const row of rows){
+   const count=rules.reduce((sum,r)=>sum+Number(agrees(r,row)),0);
+   const score=preferContrast?-count:count;
+   if(score>bestScore){best=row;bestScore=score;if(score>=cap)break;}
+  }
+  return best;
+ }
+ function targetRule(seed,difficulty,pool){
+  const random=rng(seed^0xaba59),hard=difficulty==='twisted',count=difficulty==='first'?1:2;
+  const options=atomOptions(difficulty);
+  for(let attempt=0;attempt<300;attempt++){
+   const selected=[];for(const a of shuffle([...options],random))if(!selected.some(b=>b.field===a.field)){selected.push(a);if(selected.length===count)break}
+   const [a,b]=selected;let expression=count===1?a:random()<.7?and(a,b):or(a,b);
+   if(hard){const exit=eq('exitDirection',pick(fields.exitDirection,random));selected.push(exit);expression=and(random()<.5?and(a,not(b)):or(a,b),exit)}
+   const rows=pool.map(t=>{const f=facts(t);return {f,yes:evaluate(expression,f)}}),positive=rows.filter(t=>t.yes).length;
+   // Every input must matter, and neither outcome should be vanishingly rare.
+   const meaningful=selected.every(atom=>rows.some(r=>evaluate(expression,{...r.f,[atom.field]:flip(atom,r.f[atom.field])})!==r.yes));
+   if(positive>=35&&positive<=pool.length-35&&meaningful)return policy(expression,hard?pick(['before','after'],random):undefined);
+  }
+  throw Error('Could not compose a meaningful rule.');
+ }
+ function flip(atom,value){if(atom.field==='rugLength'){const current=evaluate(atom,{rugLength:value});return rugSpans.find(span=>evaluate(atom,{rugLength:span})!==current)}const values=fields[atom.field];return values.find(v=>v!==value)}
+ function createCase(seed,difficulty='standard'){
+  if(!['first','standard','twisted'].includes(difficulty))throw Error('Unknown difficulty.');
+  const random=rng(seed),pool=scenarios(seed,difficulty==='twisted'),target=targetRule(seed,difficulty,pool),phase=target.rules[0].phase;
+  const shortcuts=shuffle([...atoms(target.rules[0].when).map(a=>policy(a,phase)),...atomOptions(difficulty).map(a=>policy(a,phase)),...Object.keys(colors).map(c=>policy(eq('lightColor',c),phase))],random);
+  let shortcut,agree;
+  for(const s of shortcuts){
+   const good=pool.filter(t=>matches(fire(s,t),fire(target,t),t)),positive=good.find(t=>fire(target,t)!==null);
+   if(positive&&good.some(t=>fire(target,t)===null&&(difficulty!=='twisted'||t.departure.direction!==positive.departure.direction))&&pool.some(t=>!matches(fire(s,t),fire(target,t),t))){shortcut=s;agree=good;break}
+  }
+  if(!agree)throw Error('No ambiguous demonstrations.');
+  const rows=agree.map(t=>observation(t,fire(target,t))),cap=pacing[difficulty].opening;
+  let fitting=cap?ruleOptions(difficulty):[];
+  const positive=chooseClue(rows.filter(r=>r.outcome!=='still'),fitting,cap),selected=[positive.take];
+  fitting=fitting.filter(rule=>agrees(rule,positive));
+  const negative=chooseClue(rows.filter(r=>r.outcome==='still'&&(difficulty!=='twisted'||r.take.departure.direction!==positive.take.departure.direction)),fitting,cap);
+  selected.push(negative.take);fitting=fitting.filter(rule=>agrees(rule,negative));
+  const remaining=rows.filter(r=>!selected.includes(r.take));remaining.sort((a,b)=>diversity(b.take,selected)-diversity(a.take,selected));
+  selected.push(chooseClue(remaining,fitting,cap).take);
+  const demos=shuffle(selected,random).map(t=>({...t,expectedAt:fire(target,t)}));
+  return {seed,difficulty,target,shortcut,pool,demos,attempts:[],solved:false,used:new Set(demos.map(fingerprint))};
+ }
+ let tutorialLayouts;
+ function tutorialScenes(){return tutorialLayouts??=scenarios(50913).slice(0,3+limit*4)}
+ function tutorialTake(layout,color){
+  const take=structuredClone(layout);
+  take.set.light.color=colors[color];return take;
+ }
+ function createTutorialCase(){
+  // The first two demonstrations differ only in hue. The exact-color
+  // hypothesis also fits the third, leaving room to learn from a miss.
+  const layouts=tutorialScenes();
+  const target=policy(eq('lightTemperature','warm'));
+  const demos=[tutorialTake(layouts[0],'amber'),tutorialTake(layouts[0],'ice'),tutorialTake(layouts[2],'amber')]
+   .map(t=>({...t,expectedAt:fire(target,t)}));
+  return {difficulty:'first',tutorial:true,target,demos,attempts:[],solved:false,used:new Set(demos.map(fingerprint))};
+ }
+ function tutorialTests(c,p,number){
+  const offset=3+(number-1)*4;
+  const [contrast,amber,mint,blue]=tutorialScenes().slice(offset,offset+4);
+  // Use the same fresh batch for every hypothesis. The first two films
+  // isolate hue, and each batch shows all four hues seen in the tutorial.
+  return [tutorialTake(contrast,'coral'),tutorialTake(contrast,'ice'),tutorialTake(amber,'amber'),tutorialTake(mint,'mint'),tutorialTake(blue,'ice')]
+   .map(t=>{
+    const expectedAt=fire(c.target,t),pushAt=fire(p,t);
+    return {...t,expectedAt,pushAt,ok:matches(pushAt,expectedAt,t)};
+   });
+ }
+ function diversity(t,others){const f=facts(t);return others.reduce((n,o)=>{const g=facts(o);return n+Object.keys(f).filter(k=>f[k]!==g[k]).length},0)}
+ function contrastPair(c,p,pool,random){
+  const clues=shuffle([...new Set(atoms(c.target.rules[0].when).map(a=>a.field))],random);
+  const edits={
+   lightTemperature:['set','light','color',Object.values(colors)],lightColor:['set','light','color',Object.values(colors)],lightSide:['set','light','x',[.23,.77]],
+   rugLength:['set','rug','span',rugSpans],
+   actorDepth:['set','pumpkin','y',[.12,.26,.72,.88]],
+   largePumpkinDepth:['set','largePumpkin','y',[.08,.26,.72,.92]],mediumPumpkinDepth:['set','mediumPumpkin','y',[.08,.26,.72,.92]],smallPumpkinDepth:['set','smallPumpkin','y',[.08,.26,.72,.92]],
+   largeAheadOfSmall:['set','largePumpkin','y',[.06,.22,.38,.62,.78,.94]],exitDirection:['departure','direction',['left','right']]
+  };
+  const failed=pool.filter(t=>!t.ok),anchors=failed.length?failed:pool;
+  // Prefer a single independent observation; moving a pumpkin can also change
+  // its order relative to another pumpkin, so reject that extra change first.
+  for(const strict of [true,false])for(const field of clues)for(const a of anchors){
+   const route=edits[field],values=route.at(-1),keys=route.slice(0,-1),af=facts(a);
+   for(const value of values){
+    const b={...a,set:JSON.parse(JSON.stringify(a.set)),departure:{...a.departure}};let dest=b;
+    for(const key of keys.slice(0,-1))dest=dest[key];if(dest[keys.at(-1)]===value)continue;dest[keys.at(-1)]=value;
+    if(c.used.has(fingerprint(b))||!sceneClear(b.set))continue;
+    const bf=facts(b),aliases=field.startsWith('light')&&field!=='lightSide'?['lightColor','lightTemperature']:[field];
+    if(strict&&Object.keys(af).some(k=>!aliases.includes(k)&&af[k]!==bf[k]))continue;
+    b.expectedAt=fire(c.target,b);if((a.expectedAt===null)===(b.expectedAt===null))continue;
+    b.pushAt=fire(p,b);b.ok=matches(b.pushAt,b.expectedAt,b);
+    return [{...a,comparison:'paired'},{...b,comparison:'paired'}];
+   }
+  }
+  return [];
+ }
+ function needsComparison(attempts,nextPassed){
+  const scores=[...attempts.map(a=>a.passed),nextPassed];
+  if(scores.length>=limit||scores.some(n=>n>=4)||attempts.some(a=>a.takes.some(t=>t.comparison)))return false;
+  const recent=scores.slice(-3),stalled=recent.length===3&&recent[2]<=recent[1];
+  if(stalled&&recent.every(n=>n<=2))return true;
+  return scores.length>=4&&scores.slice(-4).every(n=>n<=3)&&stalled&&recent[1]<=recent[0];
+ }
+ function selectTests(pool,pair,random){
+  const failed=pool.filter(t=>!t.ok),selected=[...pair];
+  const unique=t=>!selected.some(s=>fingerprint(s)===fingerprint(t));
+  if(failed.length&&!selected.some(t=>!t.ok))selected.push(failed[0]);
+  const positiveCount=failed.length&&failed[0].expectedAt!==null?3:2;
+  for(const wantsPush of [true,false])for(const t of pool){
+   const quota=wantsPush?positiveCount:5-positiveCount;
+   if(selected.filter(s=>(s.expectedAt!==null)===wantsPush).length>=quota)break;
+   if((t.expectedAt!==null)===wantsPush&&unique(t)&&selected.length<5)selected.push(t);
+  }
+  for(const t of pool){if(selected.length>=5)break;if(unique(t))selected.push(t)}
+  if(pair.length){const tail=shuffle(selected.splice(2),random);shuffle(selected,random);selected.push(...tail)}else shuffle(selected,random);
+  return selected;
+ }
+ function pacedTests(c,pool,random,preferContrast){
+  const samples=[...c.demos,...c.attempts.flatMap(a=>a.takes)].map(t=>observation(t,t.expectedAt));
+  let fitting=ruleOptions(c.difficulty).filter(r=>samples.every(s=>agrees(r,s)));
+  if(fitting.length<2)return null;
+  const rows=pool.map(t=>observation(t,t.expectedAt));
+  const witness=chooseClue(rows.filter(r=>!r.take.ok),fitting,Infinity,preferContrast);
+  if(!witness)return null;
+  const selected=[witness.take];fitting=fitting.filter(r=>agrees(r,witness));
+  // Early batches narrow one part of the rule. Before the last guess, pick
+  // shots that distinguish the remaining explanations as clearly as possible.
+  for(const wantsPush of [true,false]){
+   const quota=wantsPush?(witness.outcome==='still'?2:3):(witness.outcome==='still'?3:2);
+   while(selected.filter(t=>(t.expectedAt!==null)===wantsPush).length<quota){
+    const next=chooseClue(rows.filter(r=>(r.outcome!=='still')===wantsPush&&!selected.includes(r.take)),fitting,Infinity,preferContrast);
+    if(!next)return null;
+    selected.push(next.take);fitting=fitting.filter(r=>agrees(r,next));
+   }
+  }
+  return shuffle(selected,random);
+ }
+ function regularTests(c,p,number){
+  const random=rng(c.seed^Math.imul(number,0x9e3779b1));
+  const pool=scenarios((c.seed+Math.imul(number,0x9e3779b1))>>>0,c.difficulty==='twisted').filter(t=>!c.used.has(fingerprint(t))).map(t=>({...t,expectedAt:fire(c.target,t),pushAt:fire(p,t)}));
+  // Keep companion conditions while probing numeric distinctions. Randomly
+  // sampling only a few boundary sets can miss the relevant conjunction.
+  if(!pool.some(t=>!matches(t.pushAt,t.expectedAt,t))){
+   boundary:for(const span of rugSpans)for(const base of pool){
+    const t={...base,set:{...base.set,rug:{...base.set.rug,span}}};
+    if(c.used.has(fingerprint(t)))continue;
+    t.expectedAt=fire(c.target,t);t.pushAt=fire(p,t);
+    if(!matches(t.pushAt,t.expectedAt,t)){pool.unshift(t);break boundary}
+   }
+  }
+  for(const t of pool)t.ok=matches(t.pushAt,t.expectedAt,t);
+  const penultimate=number===limit-1;
+  let selected=(number<=pacing[c.difficulty].focused||penultimate?pacedTests(c,pool,random,penultimate):null)||selectTests(pool,[],random);
+  // Assess progress on an ordinary batch before deciding whether to help.
+  // Good or improving hypotheses keep their full unsignposted challenge.
+  if(needsComparison(c.attempts,selected.filter(t=>t.ok).length)){
+   const pair=contrastPair(c,p,pool,random);if(pair.length)selected=selectTests(pool,pair,random);
+  }
+  return selected;
+ }
+ function testCase(c,p,cue){
+  if(!validPolicy(p))throw Error('Invalid scenery rule.');if(c.solved||c.attempts.length>=limit)throw Error('This case is complete.');
+  const number=c.attempts.length+1,selected=c.tutorial?tutorialTests(c,p,number):regularTests(c,p,number);
+  selected.forEach(t=>c.used.add(fingerprint(t)));
+  const attempt={number,cue,readback:describe(p),policy:p,trainingPassed:c.demos.filter(t=>matches(fire(p,t),t.expectedAt,t)).length,passed:selected.filter(t=>t.ok).length,takes:selected};
+  c.attempts.push(attempt);c.solved=attempt.passed===5;return attempt;
+ }
+ function describeExpression(e){
+  if(e===true)return 'any set';if(e===false)return 'no set';if(e.not!==undefined)return 'not ('+describeExpression(e.not)+')';
+  if(e.all||e.any)return '('+(e.all||e.any).map(describeExpression).join(e.all?' and ':' or ')+')';
+  if(e.field==='rugLength')return 'the rug spans '+({gt:'more than',gte:'at least',lt:'less than',lte:'at most',eq:'exactly'})[e.op]+' '+e.value+' floorboards';
+  const names={lightTemperature:e.is+' lighting',lightColor:e.is+' lighting',lightSide:'light on the '+e.is,exitDirection:'actor exiting '+e.is,actorDepth:'actor initially at the '+e.is,largePumpkinDepth:'large floor pumpkin at the '+e.is,mediumPumpkinDepth:'medium floor pumpkin at the '+e.is,smallPumpkinDepth:'small floor pumpkin at the '+e.is,largeAheadOfSmall:e.is?'large floor pumpkin closer than the small one':'large floor pumpkin behind the small one'};return names[e.field];
+ }
+ function describe(p){return p.rules.length?p.rules.map(r=>'Push'+(r.phase==='after'?' after the actor leaves':r.phase==='before'?' before the actor leaves':'')+' if '+describeExpression(r.when)+'.').join(' ')+' Otherwise, keep still.':'Keep the chair still.'}
+ function publicCase(c){
+  const exhausted=!c.solved&&c.attempts.length>=limit,rank=c.solved?{stars:limit-c.attempts.length+1,label:['A natural.','Sharp eye.','Great deduction.','Well reasoned.','Found the thread.','Just in time.'][c.attempts.length-1]}:null;
+  return {id:c.id,difficulty:c.difficulty,demos:c.demos,attempts:c.attempts.map(({policy,...a})=>a),solved:c.solved,exhausted,limit,rank,...(c.tutorial?{tutorial:true}:{}),...(c.solved||exhausted?{answer:describe(c.target)}:{})};
+ }
+ const api={validPolicy,fire,matches,fingerprint,createCase,createTutorialCase,testCase,publicCase,describe,scenarios,facts,atoms,sceneClear,pushTime,needsComparison,simpleColorPolicy,simpleExitPolicy,normalizeLightCue,normalizeSceneryCue};
+ if(typeof module!=='undefined')module.exports=api;root.MidnightInduction=api;
+})(typeof globalThis!=='undefined'?globalThis:this);

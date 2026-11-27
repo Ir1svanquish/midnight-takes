@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: midnight-takes
+    runtime: node
+    plan: free
+    buildCommand: node --version
+    startCommand: MIDNIGHT_ORIGIN="$RENDER_EXTERNAL_URL" MIDNIGHT_PORT="$PORT" node studio-server.cjs
+    healthCheckPath: /api/status
+    envVars:
+      - key: NODE_VERSION
+        value: 24.22.1
+      - key: MIDNIGHT_BIND
+        value: 0.0.0.0
+      - key: MIDNIGHT_PROVIDER
+        value: nebius
+      - key: MIDNIGHT_MODEL
+        value: zai-org/GLM-5.3-Flash
+      - key: MIDNIGHT_INDUCTION_MODEL
+        value: Qwen/Qwen3-30B-A3B-Instruct-2507
+      - key: MIDNIGHT_SESSION_SECRET
+        generateValue: true
+      - key: NEBIUS_API_KEY
+        sync: false
+      - key: MIDNIGHT_CONCURRENCY
+        value: "4"
+      - key: MIDNIGHT_MAX_QUEUE
+        value: "12"
+      - key: MIDNIGHT_HOURLY_CALLS
+        value: "120"

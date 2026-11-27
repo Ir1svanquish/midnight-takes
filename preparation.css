@@ -1,0 +1,222 @@
+body[data-game-mode]{--open-curtain-travel:103%}
+.prep-visible{overflow:hidden}
+.preparation{
+ position:fixed;inset:0;width:100%;height:100%;height:100dvh;max-width:none;max-height:none;
+ margin:0;border:0;padding:0;background:transparent;color:var(--ink);overflow:auto;
+}
+.preparation::backdrop{background:transparent}
+.prep-curtain,body[data-game-mode]::before,body[data-game-mode]::after{
+ position:fixed;top:0;bottom:0;width:50.2%;pointer-events:none;
+ background:repeating-linear-gradient(90deg,#371f30 0 11px,#4a293b 11px 21px,#69344a 21px 42px,#74394e 42px 47px,#512a3e 47px 65px);
+ border-bottom:8px solid #b38457;box-shadow:inset -5px 0 #2b1928;
+ border-right:3px solid #b38457;
+}
+.prep-curtain{
+ transition:transform 800ms cubic-bezier(.65,0,.25,1);
+}
+.curtain-left{left:0}
+.curtain-right{right:0;transform:scaleX(-1)}
+/* A direct arrival is covered even before the destination script runs. */
+body#stage-entry:target::before,body#stage-entry:target::after{content:"";z-index:100}
+body#stage-entry:target::before{left:0;transform:none}
+body#stage-entry:target::after{right:0;transform:scaleX(-1)}
+.prep-valance{
+ position:fixed;inset:0 0 auto;height:28px;background:#4a283b;border-bottom:4px solid #c29962;
+ box-shadow:0 5px #251a29;z-index:2;pointer-events:none;transition:transform 800ms ease;
+}
+.prep-content{
+ position:relative;z-index:1;max-width:920px;margin:0 auto;padding:50px 36px 28px;
+ font-family:Fusion,monospace;line-height:1.5;transition:opacity 250ms ease,transform 350ms ease;
+}
+.prep-ticket{
+ --slate-width:960;
+ --slate-blade:139;
+ --slate-face:160;
+ --slate-trim:7;
+ --slate-hinge-x:7%;
+ --slate-tilt:-6deg;
+ --slate-ink:#35021a;
+ --slate-gold:#f7cf43;
+ --slate-edge:#784b02;
+ width:min(100%,608px);margin:clamp(30px,7vw,66px) auto 0;color:#f1dfc2;
+}
+.prep-mode-row{justify-content:center;flex-wrap:wrap}
+.prep-modes{
+ display:flex;justify-content:center;width:fit-content;max-width:100%;
+ margin:0;border:1px solid #79574f;background:#1c1520;
+}
+.prep-modes button[data-prep-select]{
+ font:inherit;font-size:14px;border:0;border-radius:0;padding:8px 17px;
+ background:transparent;color:#d9c3b5;
+}
+.prep-modes button[data-prep-select][aria-pressed=true]{
+ background:#efd49f;color:#342132;box-shadow:inset 0 -3px #b98756;
+}
+.prep-modes button:focus-visible{outline:2px solid #ffdfa4;outline-offset:3px}
+#prep-title:focus{outline:none}
+#prep-title{
+ position:relative;z-index:1;aspect-ratio:var(--slate-width)/var(--slate-blade);
+ margin:0;font-size:0;line-height:1;text-shadow:none;
+}
+.prep-slate-top{
+ position:absolute;inset:0;overflow:hidden;
+ transform-origin:var(--slate-hinge-x) 100%;transform:rotate(var(--slate-tilt));
+}
+.prep-slate-top img,.prep-slate-face img{display:block;width:100%;height:auto}
+.prep-slate-base{
+ position:relative;filter:drop-shadow(4px 5px 0 #261521);
+}
+.prep-slate-face{
+ position:relative;overflow:hidden;
+ --face-height:calc(var(--slate-face) - var(--slate-trim));
+ aspect-ratio:var(--slate-width)/var(--face-height);
+}
+.prep-slate-face::before{content:"";position:absolute;inset:2px 4px 0;background:var(--slate-ink)}
+.prep-slate-face img{position:absolute;inset:auto 0 calc(-100% * var(--slate-trim) / var(--face-height))}
+.prep-slate-body{
+ padding:calc(12px + 100% * var(--slate-trim) / var(--slate-width)) clamp(19px,4.65vw,37px) 31px;
+ /* Continue the artwork's dark bevel and narrow gold rails along the board. */
+ background:
+  linear-gradient(var(--slate-gold),var(--slate-gold)) center bottom 2px / 98.86% 4px no-repeat,
+  linear-gradient(var(--slate-edge),var(--slate-edge)) center bottom / 99.76% 6px no-repeat,
+  linear-gradient(90deg,transparent .12%,var(--slate-edge) .12% .57%,
+   var(--slate-gold) .57% 1.2%,var(--slate-ink) 1.2% 98.8%,
+   var(--slate-gold) 98.8% 99.34%,var(--slate-edge) 99.34% 99.88%,transparent 99.88%);
+}
+.prep-slate-hinge{
+ position:absolute;z-index:2;left:var(--slate-hinge-x);top:100%;
+ width:4.4%;aspect-ratio:1;transform:translate(-50%,-50%);
+ background:#b57b40;border:2px solid #2b1424;box-shadow:inset 0 0 0 2px #ffda88;
+}
+.prep-slate-hinge::after{
+ content:"";position:absolute;inset:32%;background:#4a2a2c;
+}
+.prep-tagline{font-size:17px;color:#e5c18e;margin:0;text-align:center}
+.prep-controls{margin-top:20px;padding:16px 0;border-block:1px solid #6a464a}
+.prep-opening-row{
+ display:flex;align-items:center;justify-content:space-between;gap:18px;
+ margin-top:14px;
+}
+.prep-opening-row label{font-size:13px;margin-right:10px;color:#efddc3}
+.prep-opening-row select{
+ font:inherit;font-size:14px;color:#f5e4c9;background:#1e1723;border:1px solid #b38c62;padding:6px 25px 6px 8px;
+}
+.prep-opening-row p{font-size:12px;color:#d2baae;margin:7px 0 0}
+#start-game{
+ font:inherit;font-size:19px;white-space:nowrap;background:#efbe74;color:#302032;
+ border:2px solid #ffdc9e;border-bottom:4px solid #9a6a4b;padding:10px 19px;
+}
+#start-game:hover:not(:disabled){background:#ffd28b}
+#start-game:focus-visible{outline:3px solid #fef3cf;outline-offset:4px}
+#start-game:disabled,.prep-modes button:disabled{opacity:1;cursor:wait}
+.prep-opening-row select:disabled{opacity:1;cursor:default;-webkit-text-fill-color:#f5e4c9}
+.tutorial-difficulty{
+ display:inline-flex;align-items:center;gap:3px;position:relative;flex:none;
+ padding:2px;border:1px solid #645267;background:#251c2a;white-space:nowrap;
+}
+.tutorial-difficulty[hidden]{display:none}
+.tutorial-locked-pair{display:inline-flex;align-items:center;gap:inherit;cursor:not-allowed}
+.tutorial-difficulty .tutorial-selected,.tutorial-difficulty button[aria-disabled=true]{
+ display:inline-flex;align-items:center;justify-content:center;min-height:28px;
+ padding:4px 8px;font:inherit;font-size:13px;line-height:1;border:1px solid transparent;
+}
+.tutorial-difficulty .tutorial-selected{background:#ebc78a;color:#2b1b2c}
+.tutorial-difficulty button[aria-disabled=true]{background:#302734;color:#ada1b1;cursor:not-allowed;opacity:1}
+.tutorial-difficulty button[aria-disabled=true]:is(:hover,:focus-visible){border-color:#aa8e9c}
+.tutorial-lock-tip{
+ display:none;position:absolute;top:calc(100% + 6px);left:0;z-index:5;
+ width:max-content;max-width:min(240px,calc(100vw - 42px));padding:7px 9px;
+ border:1px solid #8b6b67;background:#211826;color:#f3dfc1;
+ font-size:12px;line-height:1.35;white-space:normal;pointer-events:none;
+}
+.tutorial-locked-pair:hover + .tutorial-lock-tip,
+.tutorial-locked-pair:has(button:focus-visible) + .tutorial-lock-tip{display:block}
+#prep-level-controls{flex:1 1 300px;min-width:0}
+#prep-level-note{min-height:1.5em}
+.prep-opening-row #prep-replay-tutorial{margin-top:6px;padding:3px 0;min-height:28px;border:0;background:transparent;color:#f0ce96;font-size:13px;text-decoration:underline;text-underline-offset:3px}
+.prep-opening-row #prep-replay-tutorial[hidden]{display:none}
+#prep-bts-note{font-size:14px;color:#efd5b3;margin:0}
+#prep-status:empty{display:none}
+#prep-status{font-size:13px;color:#ffd39a;margin:10px 0}
+.prep-synopsis{max-width:75ch;margin:17px auto 0}
+.prep-synopsis p{font-size:14px;line-height:1.65;color:#e4cfc4;margin:8px 0 0}
+.prep-synopsis q{color:#eec687}
+.prep-programme{
+ display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:18px;padding-top:16px;
+ border-top:1px solid #6a464a;
+}
+.prep-programme h2{font-weight:400;color:#e5b977;font-size:21px;margin:0 0 14px}
+.prep-programme ol{padding-left:21px;margin:0}
+.prep-programme li{padding-left:4px;margin-bottom:13px;font-size:13px;line-height:1.55;color:#d6c5ca}
+.prep-programme b{font-weight:400;color:#f2e4c8;display:block;margin-bottom:3px}
+.prep-budget{
+ font-size:12px;line-height:1.55;color:#cdb7c3;border-top:1px solid #54404f;padding-top:12px;margin:14px 0 0;
+}
+.prep-budget strong{font-weight:400;display:inline-block;color:#acd9c4;margin-bottom:4px;font-size:14px}
+.prep-cast dl{margin:0}
+.prep-cast dt{font-size:14px;color:#f2e4c8;margin:10px 0 3px}
+.prep-cast dt:first-child{margin-top:0}
+.prep-cast dd{margin:0;font-size:12px;line-height:1.55;color:#d6c5ca}
+.prep-footnote{font-size:11px;color:#e0c9ba;text-align:center;margin:17px 0 0}
+
+.preparation.opening{pointer-events:none}
+.preparation:is(.opening,.closing) .prep-content{opacity:0;transform:translateY(12px)}
+.preparation:is(.opening,.closing) .curtain-left{transform:translateX(calc(0px - var(--open-curtain-travel)))}
+.preparation:is(.opening,.closing) .curtain-right{transform:translateX(var(--open-curtain-travel)) scaleX(-1)}
+.preparation:is(.opening,.closing) .prep-valance{transform:translateY(-105%)}
+/* Complete the fade during the settled half of the clap before a mode switch. */
+.preparation.handoff .prep-content{opacity:0;transition-duration:180ms,350ms}
+.preparation.covering .prep-content{opacity:0;visibility:hidden;transform:translateY(12px)}
+.preparation.mode-switch .prep-content,.preparation.mode-switch .prep-valance{visibility:hidden;opacity:0;transition:none}
+.preparation[aria-busy=true]{cursor:wait;pointer-events:auto}
+.preparation[aria-busy=true] .prep-content{pointer-events:none}
+
+/* The first impact is halfway through the clap, aligned with the audio cue. */
+.clapping .prep-slate-top{animation:slate-snap 440ms both}
+.clapping .prep-slate-base{animation:slate-impact 440ms both}
+.slated .prep-slate-top{transform:rotate(0)}
+@keyframes slate-snap{
+ 0%{transform:rotate(var(--slate-tilt));animation-timing-function:ease-out}
+ 24%{transform:rotate(-8deg);animation-timing-function:cubic-bezier(.55,0,.95,.7)}
+ 50%,100%{transform:rotate(0)}
+}
+@keyframes slate-impact{
+ 0%,49%,80%,100%{transform:translateY(0)}
+ 53%{transform:translateY(2px)}
+}
+
+@media(min-width:1920px){
+ body[data-game-mode]{
+  --open-curtain-travel:calc(100% - (100vw - var(--studio-width)) * .4);
+ }
+ /* Match the opening animation's end position when the dialog closes. */
+ body[data-game-mode]::before,body[data-game-mode]::after{content:""}
+ body[data-game-mode]::before{left:0;transform:translateX(calc(0px - var(--open-curtain-travel)))}
+ body[data-game-mode]::after{right:0;transform:translateX(var(--open-curtain-travel)) scaleX(-1)}
+}
+
+@media(max-width:720px){
+ .prep-content{padding:41px 17px 24px}
+ .prep-modes button[data-prep-select]{font-size:13px;padding-inline:12px}
+ .prep-tagline{font-size:15px}
+ .prep-programme{grid-template-columns:1fr;gap:21px}
+}
+@media(max-width:510px){
+ .prep-content{padding-inline:14px}
+ .prep-mode-row .prep-modes{flex:1 1 210px}
+ .prep-modes button[data-prep-select]{flex:1;min-width:0;padding:7px 5px;font-size:12px}
+ .prep-slate-hinge{box-shadow:inset 0 0 0 1px #ffda88;border-width:1px}
+ .prep-controls{margin-top:16px;padding:12px 0}
+ .prep-opening-row{flex-direction:column;align-items:stretch;gap:10px;margin-top:12px}
+ #prep-level-controls{flex:auto}
+ #prep-level-note{min-height:2.9em}
+ #start-game{width:100%;font-size:17px;padding:8px 12px}
+ .tutorial-difficulty .tutorial-selected,.tutorial-difficulty button[aria-disabled=true]{padding-inline:6px;font-size:12px}
+ .prep-synopsis{margin-top:12px}
+ .prep-synopsis p{font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){
+ .prep-curtain,.prep-content,.prep-valance,.preparation.handoff .prep-content{transition:none}
+ .clapping .prep-slate-top,.clapping .prep-slate-base{animation:none}
+ .clapping .prep-slate-top{transform:rotate(0)}
+}

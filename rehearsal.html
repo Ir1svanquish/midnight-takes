@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#17131d"><title>Midnight Takes | Take It Literally</title>
+<link rel="icon" href="assets/ghostlight-mark.svg" type="image/svg+xml"><link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="studio-ui.css"><link rel="stylesheet" href="induction.css"><link rel="stylesheet" href="ghost-flight.css"><link rel="stylesheet" href="preparation.css">
+</head><body data-game-mode="til" id="stage-entry">
+
+<header><div class="bar"><a class="wordmark" href="#opening" aria-label="Midnight Takes — opening screen"><i class="clapper" aria-hidden="true"></i><span>MIDNIGHT TAKES<small>Ghostlight Pictures</small></span></a><div class="mode-controls"><nav class="mode-nav" aria-label="Game modes"><a href="rehearsal.html" aria-current="page">Take It Literally</a><a href="index.html">Behind the Scene</a></nav></div></div></header>
+<main>
+ <div class="mast"><h1>Read between the sets<span>.</span></h1><span id="case-level" class="case-level">Mixed details · Medium</span></div>
+ <p class="lesson-intro">Three scenes hide a rule. The next five put your theory to the test.</p>
+ <div class="desk induction-desk">
+  <section class="monitor" aria-label="Film viewer">
+   <div class="monitorbar"><span><i aria-hidden="true"></i><b id="film-title">Demonstration 01</b></span><span id="film-role">Example ghost</span></div>
+   <div class="stage"><canvas id="screen" width="480" height="244" role="img" aria-label="Loading the ghost's demonstrations"></canvas><span id="take-outcome" class="take-outcome"></span></div>
+   <div class="transport"><button id="play" disabled aria-label="Play or pause">Play</button><time id="clock">0.0s</time><input id="scrub" type="range" min="0" max="1000" value="0" disabled aria-label="Replay position"><button id="replay" disabled>Replay</button></div>
+   <p id="film-caption" class="film-caption" role="status">Loading the film…</p>
+   <div id="compare-actions" class="compare-actions" hidden><button id="example-action" aria-pressed="true">Example ghost</button><button id="your-action" aria-pressed="false">Your cue</button></div>
+  </section>
+  <section class="console" aria-label="Rule desk">
+   <div id="lesson-sheet" class="paper">
+    <div class="paperrow"><b id="lesson-kicker">CALL SHEET</b><span id="lesson-step">THE HIDDEN RULE</span></div>
+    <h2 id="lesson-title">Watch. Guess. Revise.</h2>
+    <p id="lesson-copy" aria-live="polite">Study which sets make the ghost push — and which make it wait. Describe the rule you think it follows.</p>
+    <button id="lesson-review" class="lesson-button" type="button" hidden>Review the first miss</button>
+    <details id="lesson-hint" class="lesson-hint" hidden>
+     <summary>Need a hint?</summary>
+     <p id="lesson-hint-copy"></p>
+     <button id="lesson-starter" class="lesson-button" type="button" hidden>Use this starter</button>
+    </details>
+   </div>
+   <div class="controls">
+    <div class="guess-budget"><span id="guess-budget">0 / 6 guesses</span><span id="guess-marks" role="group" aria-label="Guess results"></span></div>
+    <div class="labelrow"><label for="prompt">Your hypothesis</label><span id="count">0 words</span></div>
+    <textarea id="prompt" rows="4" maxlength="600" spellcheck="false" placeholder="Push the chair when… Otherwise, keep still." aria-describedby="cue-help" disabled></textarea>
+    <p id="cue-help" class="cue-help">Six hypotheses. Five fresh sets per guess. Earlier solves rank higher.</p>
+    <button id="test-cue" class="read-cue" disabled>Test on 5 new takes</button><button id="cancel-read" hidden>Cancel read</button>
+    <button id="round-results" class="round-results" type="button" aria-haspopup="dialog" aria-controls="result-poster" hidden><img src="assets/ghostlight-mark.svg" alt="" width="20" height="20"> View results <span aria-hidden="true">→</span></button>
+    <div id="readback-panel" class="readback" hidden><b>Ghost’s readback</b><span id="readback" role="status"></span></div>
+    <div id="batch-result" class="batch-result" hidden><strong id="result-count"></strong><span id="result-detail"></span></div>
+    <p id="service" class="service" role="status">Connecting…</p><button id="reconnect" hidden>Reconnect</button>
+    <details class="help"><summary>What can I observe?</summary><p>Watch the light, the rug, the floor pumpkins and where the actor starts and exits.</p><p id="exit-help" hidden>Watch when the chair moves. Before = actor still onstage; after = actor fully offstage.</p></details>
+   </div>
+  </section>
+ </div>
+ <section id="demo-panel" class="film-collection" aria-labelledby="demo-title" hidden><div class="sheethead"><h2 id="demo-title">The demonstrations <span>03</span></h2><p>Watch for what changes.</p></div><div id="demos" class="film-grid demos"></div></section>
+ <section id="tests-panel" class="film-collection tests-panel" hidden aria-labelledby="tests-title"><div class="sheethead"><h2 id="tests-title">Unseen takes</h2><p id="tests-summary"></p></div><div id="tests" class="film-grid tests"></div></section>
+ <details id="history-panel" class="hypothesis-history" hidden><summary>Your hypotheses <span id="history-count"></span></summary><ol id="history"></ol></details>
+ <dialog id="result-poster" class="result-poster" aria-labelledby="poster-title">
+  <div id="poster-actions" class="poster-actions">
+   <div class="poster-difficulty"><label for="difficulty">Next difficulty</label><select id="difficulty" disabled><option value="first">Easy</option><option value="standard" selected>Medium</option><option value="twisted">Hard</option></select></div>
+   <button id="new-case" class="poster-next" type="button" disabled>Start next round <span aria-hidden="true">→</span></button>
+   <p id="poster-error" role="status" hidden></p>
+  </div>
+ </dialog>
+</main>
+<script src="director-engine.js"></script><script src="pumpkin-props.js"></script><script src="ghost-idle.js"></script><script src="stage.js"></script><script src="opening-sequence.js"></script><script src="readback-client.js"></script><script src="ghost-flight.js"></script><script src="preparation.js"></script><script src="induction-desk.js"></script><script src="director.js"></script>
+</body></html>

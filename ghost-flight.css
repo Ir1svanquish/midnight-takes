@@ -1,0 +1,9 @@
+.ghost-flight-overlay{position:fixed;inset:0;z-index:1000;width:100vw;height:100vh;pointer-events:none;image-rendering:pixelated}
+.ghost-flight-overlay[hidden]{display:none}
+.readback[aria-busy=true]{border-color:#efe5d1}
+.readback[aria-busy=true] b{color:#fff2d7}
+body[data-ghost-trip=departing] #read-cue,body[data-ghost-trip=waiting] #read-cue,body[data-ghost-trip=returning] #read-cue{color:#fff8e8;border-color:#d6c4e1;background:#43354d}
+.read-cancel{background:transparent;color:#d6bfda;border:1px solid #68516e;padding:6px 14px;margin-bottom:9px}
+.read-cancel[hidden]{display:none}
+.actions .secondary{flex:1}
+.actions #film[hidden]{display:none}

@@ -1,0 +1,8 @@
+{
+  "name": "midnight-takes",
+  "pages_build_output_dir": "./.wrangler/public",
+  "compatibility_date": "2026-08-04",
+  "send_metrics": false,
+  "vars": { "PUBLIC_ORIGIN": "https://midnight-takes.pages.dev" },
+  "services": [{ "binding": "GAME", "service": "midnight-takes-kiroween" }]
+}

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Midnight Takes | Ghost screen test</title><link rel="icon" href="data:,"><link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="ghost-flight.css"><link rel="stylesheet" href="ghost-actions.css"></head>
+<body>
+<header><div class="preview-bar"><a href="index.html" class="preview-brand">MIDNIGHT TAKES</a><a href="index.html">Back to the game ↗</a></div></header>
+<main class="screen-test">
+ <div class="screen-heading"><div><h1>Ghost screen test</h1><p>Pick an action. Watch it on stage, then look closer.</p></div><span class="preview-note">Animation preview · no directions spent</span></div>
+ <nav class="action-picker" aria-label="Ghost actions">
+  <button data-action="idle" aria-pressed="false">Idle</button><button data-action="pumpkin" aria-pressed="false">Pumpkin idle</button><button data-action="walkRight" aria-pressed="false">Walk right</button><button data-action="walkLeft" aria-pressed="false">Walk left</button><button data-action="push" aria-pressed="true">Push chair</button><button data-action="happy" aria-pressed="false">Success</button><button data-action="miss" aria-pressed="false">Miss</button><button data-action="guests" aria-pressed="false">Guests</button><button data-action="read" aria-pressed="false">Read cue · TIL</button><button data-action="magic" aria-pressed="false">Stage magic · BTS</button>
+ </nav>
+ <div class="preview-workspace">
+  <figure class="stage-view"><figcaption><span id="action-title">Push chair</span><span id="phase" role="status">Loading artwork…</span></figcaption><canvas id="action-stage" width="480" height="244" aria-label="Selected ghost action on the game stage"></canvas><div id="timeline-wrap"><input type="range" id="timeline" min="0" max="4.8" step="0.05" value="0" aria-label="Animation time"></div><div class="preview-controls"><button id="replay" disabled>Replay</button><button id="pause" disabled>Pause</button><label><input type="checkbox" id="slow"> Slow motion</label><span id="time">0.0 s</span></div></figure>
+  <aside class="close-view"><h2>Closer look</h2><canvas id="action-detail" width="90" height="90" aria-label="Enlarged view of the ghost"></canvas><p id="detail-note">The same ghost, enlarged with crisp pixels.</p></aside>
+ </div>
+ <p id="action-description" class="action-description">The ghost leans in, nudges the chair and relaxes.</p>
+ <section class="expression-strip" aria-label="Expression comparison"><h2>At a glance</h2><div id="expression-cards"></div></section>
+</main>
+<script src="director-engine.js"></script><script src="pumpkin-props.js"></script><script src="ghost-idle.js"></script><script src="stage.js"></script><script src="ghost-flight.js"></script><script src="ghost-actions.js"></script>
+</body></html>

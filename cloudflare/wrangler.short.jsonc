@@ -1,0 +1,10 @@
+{
+  "name": "midnight-takes",
+  "main": "short-url.mjs",
+  "compatibility_date": "2026-08-04",
+  "workers_dev": false,
+  "preview_urls": false,
+  "send_metrics": false,
+  "vars": { "GAME_ORIGIN": "https://midnight-takes-kiroween.ghostlight-pictures.workers.dev" },
+  "services": [{ "binding": "GAME", "service": "midnight-takes-kiroween" }]
+}
