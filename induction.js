@@ -7,6 +7,7 @@
  const colors={amber:'#ffb04e',coral:'#ff7963',ice:'#76b9ff',mint:'#72efcd'};
  const lightTemperature=color=>['amber','coral'].includes(color)?'warm':'cool';
  const rugSpans=[1.5,2,2.5,3,3.5,4,4.5,5];
+ const rugThresholds=[2,3,4];
  const halfRugSpans=rugSpans.filter(span=>!Number.isInteger(span));
  const rugSpansFor=c=>c.halfRugs?halfRugSpans:rugSpans;
  const pumpkinPairs={largeVsMedium:['largePumpkin','mediumPumpkin'],largeVsSmall:['largePumpkin','smallPumpkin'],mediumVsSmall:['mediumPumpkin','smallPumpkin']};
@@ -203,10 +204,12 @@
   const pumpkinFields=shuffledPumpkins?[...pumpkinDepths,...pumpkinOrders]:['largePumpkinDepth','largeAheadOfSmall'];
   const comparisons=inclusive?['gt','lt','gte','lte']:['gt','lt'];
   return [eq('lightTemperature','warm'),eq('lightTemperature','cool'),
-   ...[2,3,4].flatMap(value=>comparisons.map(op=>({field:'rugLength',op,value}))),
+   ...rugThresholds.flatMap(value=>comparisons.map(op=>({field:'rugLength',op,value}))),
    ...[...exits,'actorDepth',...pumpkinFields,'lightSide'].flatMap(field=>fields[field].map(value=>eq(field,value)))];
  }
- const rugBands=[2,3].map(start=>[{field:'rugLength',op:'gt',value:start},{field:'rugLength',op:'lt',value:start+1}]);
+ const rugBounds=rugThresholds.flatMap((lower,index)=>rugThresholds.slice(index+1).map(upper=>[lower,upper]));
+ const rugBands=rugBounds.map(([lower,upper])=>[{field:'rugLength',op:'gt',value:lower},{field:'rugLength',op:'lt',value:upper}]);
+ const rugAlternatives=rugBounds.map(([lower,upper])=>[{field:'rugLength',op:'gt',value:upper},{field:'rugLength',op:'lt',value:lower}]);
  function hardRules(a,b,exit){
   return [and(a,b,exit),or(a,b,exit),and(or(a,b),exit),or(and(a,b),exit)];
  }
@@ -230,6 +233,9 @@
    const [together,,,either]=hardRules(a,b,eq('exitDirection',side));
    options.push({when:together},{when:either});
   }
+  if(difficulty==='twisted'&&!temporal)for(const [a,b] of rugAlternatives)for(const side of fields.exitDirection){
+   options.push({when:and(or(a,b),eq('exitDirection',side))});
+  }
   candidateRules.set(key,options);return options;
  }
  function observation(t,at){return {take:t,facts:facts(t),outcome:at===null?'still':t.temporal?D.inductionPhase(t,at):'push'};}
@@ -246,15 +252,18 @@
  function targetRule(seed,difficulty,pool){
   const random=rng(seed^0xaba59),hard=difficulty==='twisted',count=difficulty==='first'?1:2;
   const shape=rng(seed^0x79fb021);
-  const band=hard&&shape()<.15?pick(rugBands,shape):null;
-  const form=pick(band?[0,3]:[0,1,2,3],shape);
+  const rugDraw=hard?shape():1;
+  const band=rugDraw<.15?pick(rugBands,shape):null;
+  const alternatives=rugDraw>=.15&&rugDraw<.23?pick(rugAlternatives,shape):null;
+  const rugPair=band??alternatives;
+  const form=alternatives?2:pick(band?[0,3]:[0,1,2,3],shape);
   // Sample a size and a pair within their respective clue families so adding
   // more pumpkin identities does not make those families more common.
   const depth=pick(pumpkinDepths,random),order=pick(pumpkinOrders,random);
   const options=atomOptions(difficulty).filter(a=>!pumpkinDepths.includes(a.field)&&!pumpkinOrders.includes(a.field)||a.field===depth||a.field===order);
   for(let attempt=0;attempt<300;attempt++){
-   const selected=band?[...band]:[];
-   if(!band)for(const a of shuffle([...options],random))if(!selected.some(b=>atomFamily(b.field)===atomFamily(a.field))){selected.push(a);if(selected.length===count)break}
+   const selected=rugPair?[...rugPair]:[];
+   if(!rugPair)for(const a of shuffle([...options],random))if(!selected.some(b=>atomFamily(b.field)===atomFamily(a.field))){selected.push(a);if(selected.length===count)break}
    const [a,b]=selected;let expression=count===1?a:random()<.7?and(a,b):or(a,b);
    if(hard){const exit=eq('exitDirection',pick(fields.exitDirection,random));selected.push(exit);expression=hardRules(a,b,exit)[form]}
    const rows=pool.map(t=>{const f=facts(t);return {f,yes:evaluate(expression,f)}}),positive=rows.filter(t=>t.yes).length;
@@ -573,6 +582,11 @@
  }
  const assistOperators={'and':'and','or':'or','and-not':'and not'};
  const assistJoin=(operator,a,b)=>operator==='or'?or(a,b):and(a,operator==='and-not'?not(b):b);
+ // Each list contains the groups of conditions that could make a guess true.
+ const flatBranches={'and,and':[[0,1,2]],'or,or':[[0],[1],[2]]};
+ const leftBranches={...flatBranches,'and,or':[[0,1],[2]],'or,and':[[0,2],[1,2]]};
+ const rightBranches={...flatBranches,'and,or':[[0,1],[0,2]],'or,and':[[0],[1,2]]};
+ const branchesFor=layout=>layout==='right'?rightBranches:leftBranches;
  function assistAtom(rule){
   const expression=rule?.when;
   return (expression?.field||expression?.not?.field)&&validExpression(expression)?expression:null;
@@ -599,16 +613,18 @@
    const when=layout==='right'?assistJoin(firstOp,a,assistJoin(secondOp,b,c)):assistJoin(secondOp,assistJoin(firstOp,a,b),c);
    return policy(when,phase);
   };
-  return {cue,slots,combine};
+  const cannotMatch=(conditions,halfRugs)=>!requireTiming&&branchesFor(layout)[operators.join(',')].every(branch=>assistConflict(branch.map(index=>conditions[index]),halfRugs));
+  return {cue,slots,combine,cannotMatch};
  }
  const previousPumpkinRules=c=>!c.tutorial&&!c.shuffledPumpkins;
  function publicCase(c){
   const exhausted=!c.solved&&c.attempts.length>=limit,rank=c.solved?{stars:limit-c.attempts.length+1,label:['A natural.','Sharp eye.','Great deduction.','Well reasoned.','Found the thread.','Just in time.'][c.attempts.length-1]}:null;
   const reveal=c.solved||exhausted;
   const timed=judgesTiming(c);
-  const assist=c.difficulty==='twisted'?{layout:c.assistLayout??'left',suggestions:c.halfRugs?assistSuggestions:legacyAssistSuggestions,...(timed?{}:{conflicts:assistConflicts(c.halfRugs)})}:undefined;
+  const layout=c.assistLayout??'left';
+  const assist=c.difficulty==='twisted'?{layout,suggestions:c.halfRugs?assistSuggestions:legacyAssistSuggestions,...(timed?{}:{conflicts:assistConflicts(c.halfRugs),branches:branchesFor(layout)})}:undefined;
   return {id:c.id,difficulty:c.difficulty,demos:c.demos,attempts:c.attempts.map(({policy,...a})=>a),solved:c.solved,exhausted,limit,rank,...(previousPumpkinRules(c)?{previousPumpkinRules:true}:{}),...(timed?{timingMatters:true}:{}),...(assist?{assist}:{}),...(c.tutorial?{tutorial:true}:{}),...(reveal?{answer:describe(c.target),answerNote:answerNote(c.target.rules[0])}:{})};
  }
- const api={validPolicy,hypothesisKey,fire,matches,judgesTiming,fingerprint,createCase,createTutorialCase,testCase,publicCase,previousPumpkinRules,describe,assistAtom,assistHypothesis,assistConflict,scenarios,facts,atoms,sceneClear,pushTime,needsComparison,simpleColorPolicy,simpleExitPolicy,simplePumpkinOrderPolicy,normalizeLightCue,normalizeSceneryCue};
+ const api={validPolicy,hypothesisKey,fire,matches,judgesTiming,fingerprint,createCase,createTutorialCase,testCase,publicCase,previousPumpkinRules,describe,assistAtom,assistHypothesis,scenarios,facts,atoms,sceneClear,pushTime,needsComparison,simpleColorPolicy,simpleExitPolicy,simplePumpkinOrderPolicy,normalizeLightCue,normalizeSceneryCue};
  if(typeof module!=='undefined')module.exports=api;root.MidnightInduction=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

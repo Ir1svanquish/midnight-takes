@@ -201,7 +201,7 @@ test('Hard assist applies left, right and flat layouts without a model call for 
   const player=await f.session(),id=player.split('=')[1].split('.')[0],round=I.createCase(seed,'twisted');
   round.until=Date.now()+60000;stored.set(id,round);
   const {body:{case:c}}=await f.request('GET','/api/til',player);
-  assert.deepEqual(Object.keys(c.assist).sort(),['conflicts','layout','suggestions']);
+  assert.deepEqual(Object.keys(c.assist).sort(),['branches','conflicts','layout','suggestions']);
   assert.equal(c.assist.layout,layout);
   assert.ok(conditions.every(label=>c.assist.suggestions.includes(label)));
   assert.ok(!('target' in c));
@@ -269,6 +269,26 @@ test('Hard assist rejects real conflicts for free and accepts a compatible 3.5-b
  const [attempt]=answer.body.case.attempts;
  assert.equal(attempt.passed,5);
  assert.ok(attempt.takes.filter(take=>take.expectedAt!==null).every(take=>take.set.rug.span===3.5));
+});
+test('Hard assist allows disjoint rug ranges under OR and checks grouped alternatives',async t=>{
+ const I=require('../induction.js'),stored=new Map();
+ const f=await fixture(t,async()=>{throw Error('Unexpected model call')},{caseStore:stored});
+ for(const [seed,operators] of [[6,['or','and']],[4,['and','or']]]){
+  const player=await f.session(),id=player.split('=')[1].split('.')[0],round=I.createCase(seed,'twisted');
+  round.id='rug-alternatives-'+seed;round.until=Date.now()+60000;stored.set(id,round);
+  const {body:{case:c}}=await f.request('GET','/api/til',player),layout=c.assist.layout;
+  const conditions=layout==='right'
+   ?['Actor exits left','Rug spans more than 4 floorboards','Rug spans less than 3 floorboards']
+   :['Rug spans more than 4 floorboards','Rug spans less than 3 floorboards','Actor exits left'];
+  const submit=operations=>f.post(player,{scene:'induction',assist:{conditions,operators:operations,layout},caseId:c.id,attempt:0});
+  assert.equal((await submit(['and','and'])).body.reason,'assist-conflict');
+  const result=await submit(operators);
+  assert.equal(result.body.case.attempts.length,1);
+  for(const take of result.body.case.attempts[0].takes){
+   const {rugLength,exitDirection}=I.facts(take);
+   assert.equal(take.pushAt!==null,(rugLength>4||rugLength<3)&&exitDirection==='left');
+  }
+ }
 });
 test('Hard assist reads a typed slot alone and refuses a compound reading for that slot',async t=>{
  const I=require('../induction.js'),stored=new Map(),seen=[];

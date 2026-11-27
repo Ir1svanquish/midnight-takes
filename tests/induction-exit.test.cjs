@@ -48,21 +48,26 @@ test('each difficulty can use the exit side and new rounds only score push or st
  assert.deepEqual(layouts,new Set(['left','right','flat']));
  assert.ok(times.size>30);assert.equal(sides.size,2);
 });
-test('Hard generates both operators in each layout and occasional exact half-board bands',()=>{
- const forms=new Set(),bands=new Set();
+test('Hard generates both operators in each layout, narrow rug bands and disjoint rug alternatives',()=>{
+ const forms=new Set(),bands=new Set(),gaps=new Set();
  for(let seed=0;seed<90;seed++){
   const c=I.createCase(seed,'twisted'),when=c.target.rules[0].when;
   const outer=when.all?'and':'or',children=when.all??when.any;
   forms.add(c.assistLayout+':'+outer);
   const rug=I.atoms(when).filter(a=>a.field==='rugLength');
   if(rug.length===2){
-   bands.add(rug.find(a=>a.op==='gt').value+.5);
-   const half=rug.find(a=>a.op==='gt').value+.5;
-   assert.equal(rug.find(a=>a.op==='lt').value,half+.5);
+   const longer=rug.find(a=>a.op==='gt').value,shorter=rug.find(a=>a.op==='lt').value;
+   if(longer<shorter){
+    bands.add(longer+':'+shorter);
+   }else{
+    gaps.add(shorter+':'+longer);
+    assert.ok(children.some(term=>term.any?.every(atom=>atom.field==='rugLength')));
+   }
   }
  }
  assert.deepEqual(forms,new Set(['flat:and','flat:or','left:and','left:or','right:and','right:or']));
- assert.deepEqual(bands,new Set([2.5,3.5]));
+ assert.deepEqual(bands,new Set(['2:3','2:4','3:4']));
+ assert.deepEqual(gaps,new Set(['2:3','2:4','3:4']));
 });
 test('Hard still rejects a wrong exit side, and a stated time does not affect a correct cue',()=>{
  for(let seed=1;seed<=15;seed++){

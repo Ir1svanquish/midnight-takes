@@ -38,15 +38,26 @@
     <fieldset id="rule-assist" aria-label="Rule assist" hidden disabled>
      <div id="assist-conditions">
       <div id="assist-pair" class="assist-pair" role="group" aria-label="Conditions 1 and 2">
-       <input id="assist-first" list="assist-options-first" maxlength="120" aria-label="First condition" placeholder="First condition" autocomplete="off">
+       <div id="assist-clause-first" class="assist-clause">
+        <input id="assist-first" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="assist-options-first" maxlength="120" aria-label="First condition" placeholder="First condition" autocomplete="off">
+        <button id="assist-pick-first" class="assist-pick" type="button" tabindex="-1" aria-label="Choose first condition">▾</button>
+        <div id="assist-options-first" class="assist-options" role="listbox" aria-label="First condition choices" hidden></div>
+       </div>
        <select id="assist-operator-first" class="assist-link" aria-label="First operator"><option value="">Choose operator</option><option value="and">AND</option><option value="or">OR</option><option value="and-not" hidden disabled>AND NOT</option></select>
-       <input id="assist-second" list="assist-options-second" maxlength="120" aria-label="Second condition" placeholder="Second condition" autocomplete="off">
+       <div id="assist-clause-second" class="assist-clause">
+        <input id="assist-second" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="assist-options-second" maxlength="120" aria-label="Second condition" placeholder="Second condition" autocomplete="off">
+        <button id="assist-pick-second" class="assist-pick" type="button" tabindex="-1" aria-label="Choose second condition">▾</button>
+        <div id="assist-options-second" class="assist-options" role="listbox" aria-label="Second condition choices" hidden></div>
+       </div>
       </div>
       <select id="assist-operator-second" class="assist-link" aria-label="Second operator"><option value="">Choose operator</option><option value="and">AND</option><option value="or">OR</option><option value="and-not" hidden disabled>AND NOT</option></select>
-      <input id="assist-third" list="assist-options-third" maxlength="120" aria-label="Third condition" placeholder="Third condition" autocomplete="off">
+      <div id="assist-clause-third" class="assist-clause">
+       <input id="assist-third" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="assist-options-third" maxlength="120" aria-label="Third condition" placeholder="Third condition" autocomplete="off">
+       <button id="assist-pick-third" class="assist-pick" type="button" tabindex="-1" aria-label="Choose third condition">▾</button>
+       <div id="assist-options-third" class="assist-options" role="listbox" aria-label="Third condition choices" hidden></div>
+      </div>
      </div>
-     <datalist id="assist-options-first"></datalist><datalist id="assist-options-second"></datalist><datalist id="assist-options-third"></datalist>
-     <p id="assist-conflict" role="status" hidden>These conditions cannot be true on the same set. Change one to continue.</p>
+     <p id="assist-conflict" role="status" hidden>No set can match this combination. Change a condition or operator.</p>
      <div id="assist-timing" class="assist-timing" hidden>
       <label for="assist-phase">Push timing</label>
       <select id="assist-phase"><option value="">Choose when to push</option><option value="before">Before the actor leaves</option><option value="after">After the actor leaves</option></select>

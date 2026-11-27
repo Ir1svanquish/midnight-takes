@@ -5,7 +5,8 @@
  const $=id=>document.getElementById(id),Stage=MidnightStage,screen=$('screen'),prompt=$('prompt');
  const assistForm=$('rule-assist'),assistToggle=$('rule-assist-toggle'),assistPhase=$('assist-phase'),assistFields=['assist-first','assist-second','assist-third'].map($);
  const assistOperators=['assist-operator-first','assist-operator-second'].map($),assistPair=$('assist-pair');
- const assistLists=['assist-options-first','assist-options-second','assist-options-third'].map($);
+ const assistSlots=['first','second','third'];
+ const assistClauses=assistSlots.map(name=>$('assist-clause-'+name)),assistLists=assistSlots.map(name=>$('assist-options-'+name));
  const labels={first:'First call · Easy',standard:'Mixed details · Medium',twisted:'Exit cues · Hard'};
  const results=MidnightResults.mount(modeSignal,$('replay-rule'));
  let shownResult;
@@ -20,7 +21,7 @@
  const assistKey=()=>state?'midnight.til.assist.'+state.id:null;
  const assistAnswer=()=>({conditions:assistFields.map(field=>field.value),operators:assistOperators.map(field=>field.value),...(state.timingMatters?{phase:assistPhase.value}:{})});
  function layOutAssist(layout){
-  const [first,second,third]=assistFields,[firstOp,secondOp]=assistOperators,conditions=$('assist-conditions');
+  const [first,second,third]=assistClauses,[firstOp,secondOp]=assistOperators,conditions=$('assist-conditions');
   if(layout==='right'){
    assistPair.replaceChildren(second,secondOp,third);
    conditions.replaceChildren(first,firstOp,assistPair);
@@ -42,18 +43,64 @@
  function updateAssistSuggestions(){
   const conflicts=state.assist.conflicts??[];
   const selected=assistFields.map(field=>field.value.trim().replace(/\s+/g,' ').replace(/\.$/,'').toLowerCase());
-  const invalid=conflicts.filter(group=>group.every(value=>selected.includes(value)));
-  conflictingAssist=invalid.length>0;
+  const operators=assistOperators.map(field=>field.value||'or').join(',');
+  const branches=state.assist.branches?.[operators]??[[]];
+  const canMatch=choices=>branches.some(branch=>{
+   const labels=branch.map(index=>choices[index]);
+   return !conflicts.some(group=>group.every(value=>labels.includes(value)));
+  });
+  conflictingAssist=!canMatch(selected);
   $('assist-conflict').hidden=!conflictingAssist;
   assistLists.forEach((list,index)=>{
-   const others=selected.filter((_,i)=>i!==index);
+   const choices=[...selected];choices[index]='';
+   const otherChoicesCanMatch=canMatch(choices);
    for(const option of list.children){
-    const label=option.value.toLowerCase();
-    option.disabled=conflicts.some(group=>group.includes(label)&&group.every(value=>value===label||others.includes(value)));
+    choices[index]=option.value.toLowerCase();
+    option.disabled=otherChoicesCanMatch&&!canMatch(choices);
    }
-   if(invalid.some(group=>group.includes(selected[index])))assistFields[index].setAttribute('aria-invalid','true');
+   if(conflictingAssist&&otherChoicesCanMatch)assistFields[index].setAttribute('aria-invalid','true');
    else assistFields[index].removeAttribute('aria-invalid');
   });
+ }
+ function closeAssistList(index){
+  const field=assistFields[index],list=assistLists[index];
+  list.hidden=true;
+  field.setAttribute('aria-expanded','false');
+  field.removeAttribute('aria-activedescendant');
+ }
+ function openAssistList(index,text=''){
+  const field=assistFields[index],list=assistLists[index],query=text.trim().toLowerCase();
+  let hasMatches=false;
+  for(const option of list.children){
+   option.hidden=!option.value.toLowerCase().includes(query);
+   option.removeAttribute('aria-selected');
+   hasMatches||=!option.hidden;
+  }
+  if(!hasMatches){closeAssistList(index);return}
+  list.hidden=false;list.scrollTop=0;
+  field.setAttribute('aria-expanded','true');
+  field.removeAttribute('aria-activedescendant');
+ }
+ function assistListKey(event,index){
+  if(event.isComposing)return;
+  const list=assistLists[index],field=assistFields[index],key=event.key,wasOpen=!list.hidden;
+  if(key==='Escape'&&wasOpen){event.preventDefault();closeAssistList(index);return;}
+  if(key!=='ArrowDown'&&key!=='ArrowUp'&&key!=='Enter')return;
+  if(!wasOpen){
+   if(key==='Enter')return;
+   openAssistList(index);
+  }
+  const options=Array.from(list.children).filter(option=>!option.disabled&&!option.hidden);
+  const active=options.findIndex(option=>option.id===field.getAttribute('aria-activedescendant'));
+  if(key==='Enter'){if(active!==-1){event.preventDefault();options[active].click();}return;}
+  event.preventDefault();
+  if(!options.length)return;
+  const next=active===-1?(key==='ArrowDown'?0:options.length-1):Math.max(0,Math.min(options.length-1,active+(key==='ArrowDown'?1:-1)));
+  options[active]?.removeAttribute('aria-selected');
+  const choice=options[next];
+  choice.setAttribute('aria-selected','true');
+  field.setAttribute('aria-activedescendant',choice.id);
+  choice.scrollIntoView({block:'nearest'});
  }
  function restoreAssist(){
   useAssist=false;conflictingAssist=false;
@@ -61,11 +108,19 @@
   let draft;
   try{draft=JSON.parse(readLocal(assistKey()))}catch{}
   layOutAssist(state.assist.layout);
-  for(const list of assistLists){
-   list.replaceChildren(...state.assist.suggestions.map(label=>{
-    const option=document.createElement('option');option.value=label;return option;
+  assistLists.forEach((list,index)=>{
+   closeAssistList(index);
+   list.replaceChildren(...state.assist.suggestions.map((label,position)=>{
+    const option=document.createElement('button');
+    option.type='button';option.tabIndex=-1;option.id=list.id+'-'+position;
+    option.setAttribute('role','option');option.value=option.textContent=label;
+    option.onclick=()=>{
+     const field=assistFields[index];field.value=label;
+     closeAssistList(index);field.focus();saveAssist();
+    };
+    return option;
    }));
-  }
+  });
   assistFields.forEach((field,index)=>field.value=draft?.conditions?.[index]??'');
   assistOperators.forEach((field,index)=>{
    const negative=Array.from(field.options??[]).find(option=>option.value==='and-not');
@@ -77,12 +132,14 @@
   showAssistBrackets(assistOperators.map(field=>field.value));
   updateAssistSuggestions();
  }
- function saveAssist(){
+ function saveAssist(event){
   const answer=assistAnswer();
   showAssistBrackets(answer.operators);
   updateAssistSuggestions();
   writeLocal(assistKey(),JSON.stringify({active:useAssist,...answer}));
   controls();
+  const index=assistFields.indexOf(event?.target);
+  if(index!==-1)openAssistList(index,answer.conditions[index]);
  }
  function savedBeat(beat,id){
   const key='midnight.til.'+beat;
@@ -230,6 +287,7 @@
   assistToggle.hidden=!state?.assist||!!finished;assistToggle.disabled=prompt.disabled;
   assistToggle.setAttribute('aria-expanded',String(useAssist));assistToggle.textContent=useAssist?'Write instead':'Rule assist';
   assistForm.hidden=!useAssist;assistForm.disabled=prompt.disabled;
+  if(assistForm.hidden||assistForm.disabled)assistLists.forEach((list,index)=>{if(!list.hidden)closeAssistList(index)});
   $('assist-timing').hidden=!state?.timingMatters;
   $('cancel-read').hidden=!pending||committed||canceling||changingRound;$('new-case').disabled=!ready||locked||!finished;$('difficulty').disabled=!ready||locked||!finished;
   $('round-results').hidden=!finished;results.busy(changingRound);
@@ -363,7 +421,7 @@
   'assist-slot-1':'I could not read condition 1. Put one scenery or exit clue in each box. No test used.',
   'assist-slot-2':'I could not read condition 2. Put one scenery or exit clue in each box. No test used.',
   'assist-slot-3':'I could not read condition 3. Put one scenery or exit clue in each box. No test used.',
-  'assist-conflict':'These conditions cannot be true on the same set. Change one and try again. No test used.',
+  'assist-conflict':'No set can match this combination. Change a condition or operator. No test used.',
   'rug-depth':'Describe how wide the rug is across the stage, using floorboards. No test used.'
  };
  $('test-cue').onclick=async()=>{
@@ -388,6 +446,19 @@
  prompt.addEventListener('input',saveDraft);
  assistToggle.onclick=()=>{useAssist=!useAssist;saveAssist();(useAssist?assistFields[0]:prompt).focus()};
  assistForm.addEventListener('input',saveAssist);
+ assistFields.forEach((field,index)=>{
+  const pick=$('assist-pick-'+assistSlots[index]),list=assistLists[index];
+  const keepFocus=event=>event.preventDefault();
+  pick.addEventListener('pointerdown',keepFocus);
+  list.addEventListener('pointerdown',event=>{if(event.target!==list)keepFocus(event)});
+  pick.onclick=()=>{
+   field.focus();
+   if(list.hidden)openAssistList(index);
+   else closeAssistList(index);
+  };
+  field.addEventListener('blur',()=>closeAssistList(index));
+  field.addEventListener('keydown',event=>assistListKey(event,index));
+ });
  $('lesson-starter').onclick=()=>{
   if($('lesson-starter').disabled||$('lesson-starter').hidden)return;
   prompt.value=starterCue;saveDraft();prompt.focus();
