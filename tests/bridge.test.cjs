@@ -10,6 +10,17 @@ async function fixture(t,reader,options={}){
  return {server,request,session:async()=>(await request('GET','/api/status')).headers['set-cookie'][0].split(';')[0],post:(cookie,data,extra)=>request('POST','/api/readback',cookie,data,extra)};
 }
 const cue='Wait for the bell.',policy={on:'bell',delay:0,only:'all'};
+async function wrongTimingRound(t){
+ const cases=new Map();let calls=0;
+ const caseStore={get(id){return cases.get(id)},set(id,value){cases.set(id,value)},prune(){}};
+ const f=await fixture(t,async()=>{
+  const round=[...cases.values()][0],phase=round.target.rules[0].phase==='before'?'after':'before';
+  const value=1.5+calls++*.5;
+  return {policy:{rules:[{when:{field:'rugLength',op:'gt',value},phase}]}};
+ },{caseStore});
+ const player=await f.session(),c=(await f.request('POST','/api/til/new',player,{difficulty:'twisted'})).body.case;
+ return {f,player,c,calls:()=>calls};
+}
 test('a durable case store preserves the tutorial and a prior guess across service instances',async t=>{
  const rows=new Map(),secret='fixed signing secret for deployment tests';
  const caseStore={
@@ -114,14 +125,13 @@ test('readback keeps floor pumpkin order distinct from opening depth and exit ti
  assert.match(combined.body.case.attempts[1].readback,/Push after .*small floor pumpkin at the front.*large floor pumpkin is right of the small floor pumpkin.*actor exiting left/);
 });
 test('difficulty can change before guessing but a started round cannot be replaced before completion',async t=>{
- const f=await fixture(t,async()=>({policy:{rules:[]}})),player=await f.session();
- const c=(await f.request('POST','/api/til/new',player,{difficulty:'twisted'})).body.case;
+ const {f,player,c}=await wrongTimingRound(t);
  assert.equal(c.difficulty,'twisted');
- await f.post(player,{scene:'induction',cue:'Never push',caseId:c.id,attempt:0});
+ await f.post(player,{scene:'induction',cue:'First rug theory',caseId:c.id,attempt:0});
  const blocked=await f.request('POST','/api/til/new',player,{difficulty:'first'});
  assert.equal(blocked.status,409);assert.match(blocked.body.error,/Finish/);
  assert.equal((await f.request('GET','/api/til',player)).body.case.id,c.id);
- for(let i=1;i<6;i++)await f.post(player,{scene:'induction',cue:'Never push '+i,caseId:c.id,attempt:i});
+ for(let i=1;i<6;i++)await f.post(player,{scene:'induction',cue:'Revised rug theory '+i,caseId:c.id,attempt:i});
  const next=await f.request('POST','/api/til/new',player,{difficulty:'first'});
  assert.equal(next.status,200);assert.notEqual(next.body.case.id,c.id);assert.equal(next.body.case.attempts.length,0);
 });
@@ -138,6 +148,15 @@ test('induction sessions hide answers, isolate players and commit each test only
  assert.equal((await f.post(b,data)).status,409);
  assert.equal((await f.post(a,{...data,attempt:1})).status,400);
  assert.equal((await f.request('GET','/api/til',a)).body.case.attempts.length,1);
+});
+test('a previously tested hypothesis cannot spend another guess just by changing wording',async t=>{
+ const warm={field:'lightTemperature',is:'warm'},long={field:'rugLength',op:'gt',value:3};
+ const f=await fixture(t,async(_scene,cue)=>({policy:{rules:[{when:{all:cue==='Second wording'?[long,warm]:[warm,long]},phase:'before'}]}}));
+ const player=await f.session(),c=(await f.request('POST','/api/til/new',player,{difficulty:'twisted'})).body.case;
+ const submit=(cue,attempt)=>f.post(player,{scene:'induction',cue,caseId:c.id,attempt});
+ assert.equal((await submit('First wording',0)).body.case.attempts.length,1);
+ assert.deepEqual((await submit('Second wording',1)).body,{unclear:true,reason:'unchanged-rule'});
+ assert.equal((await f.request('GET','/api/til',player)).body.case.attempts.length,1);
 });
 test('a fixed tutorial resumes, retains separate player progress and unlocks the regular pool',async t=>{
  const f=await fixture(t,async(_,cue)=>({policy:{rules:[{when:cue.includes('warm')?{field:'lightTemperature',is:'warm'}:{field:'lightColor',is:'amber'}}]}}));
@@ -198,11 +217,10 @@ test('both game modes can load shared styling and the theatre mark from the real
  assert.equal((await f.request('GET','/.kiro/agents/picture-reader.json')).status,404);
 });
 test('the sixth failed TIL guess reveals the rule and further submissions never call the model',async t=>{
- let calls=0;const f=await fixture(t,async()=>{calls++;return {policy:{rules:[]}}}),player=await f.session();
- const c=(await f.request('GET','/api/til',player)).body.case;
- for(let i=0;i<6;i++){const r=await f.post(player,{scene:'induction',cue:'Never push '+i,caseId:c.id,attempt:i});assert.equal(r.status,200);assert.equal(r.body.case.exhausted,i===5);if(i<5)assert.equal(r.body.case.answer,undefined)}
+ const {f,player,c,calls}=await wrongTimingRound(t);
+ for(let i=0;i<6;i++){const r=await f.post(player,{scene:'induction',cue:'Rug theory '+i,caseId:c.id,attempt:i});assert.equal(r.status,200);assert.equal(r.body.case.exhausted,i===5);if(i<5)assert.equal(r.body.case.answer,undefined)}
  const ended=(await f.request('GET','/api/til',player)).body.case;assert.ok(ended.answer);assert.equal(ended.attempts.length,6);
- assert.equal((await f.post(player,{scene:'induction',cue:'Try again',caseId:c.id,attempt:6})).status,409);assert.equal(calls,6);
+ assert.equal((await f.post(player,{scene:'induction',cue:'Try again',caseId:c.id,attempt:6})).status,409);assert.equal(calls(),6);
 });
 test('same-origin signed sessions; cached calls are isolated by player',async t=>{
  let calls=0;const f=await fixture(t,async()=>{calls++;return {policy}});const a=await f.session(),b=await f.session();

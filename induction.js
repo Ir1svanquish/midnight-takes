@@ -21,6 +21,18 @@
   return false;
  }
  function validPolicy(p){return exact(p,['rules'])&&Array.isArray(p.rules)&&p.rules.length<=4&&p.rules.every(r=>(exact(r,['when'])||exact(r,['when','phase'])&&['before','after'].includes(r.phase))&&validExpression(r.when))}
+ function expressionKey(e){
+  if(typeof e==='boolean')return String(e);
+  if(e.field==='rugLength')return 'rug:'+rugSpans.map(span=>Number(evaluate(e,{rugLength:span}))).join('');
+  if(e.field)return JSON.stringify([e.field,e.is]);
+  if(e.not!==undefined)return 'not('+expressionKey(e.not)+')';
+  const kind=e.all?'all':'any';
+  return kind+'('+e[kind].map(expressionKey).sort().join(',')+')';
+ }
+ function hypothesisKey(p,temporal){
+  const rules=p.rules.map(r=>JSON.stringify([temporal?(r.phase??'before'):'push',expressionKey(r.when)]));
+  return JSON.stringify([...new Set(rules)].sort());
+ }
  function facts(t){
   const s=t.set,lightColor=Object.entries(colors).sort((a,b)=>distance(a[1],s.light.color)-distance(b[1],s.light.color))[0][0];
   const values={lightColor,lightTemperature:['amber','coral'].includes(lightColor)?'warm':'cool',lightSide:s.light.x<.5?'left':'right',rugLength:s.rug.span,exitDirection:t.departure?.direction,actorDepth:s.pumpkin.y>.5?'front':'back',largePumpkinDepth:s.largePumpkin.y>.5?'front':'back',mediumPumpkinDepth:s.mediumPumpkin.y>.5?'front':'back',smallPumpkinDepth:s.smallPumpkin.y>.5?'front':'back',largeAheadOfSmall:s.largePumpkin.y>s.smallPumpkin.y};
@@ -438,6 +450,6 @@
   const exhausted=!c.solved&&c.attempts.length>=limit,rank=c.solved?{stars:limit-c.attempts.length+1,label:['A natural.','Sharp eye.','Great deduction.','Well reasoned.','Found the thread.','Just in time.'][c.attempts.length-1]}:null;
   return {id:c.id,difficulty:c.difficulty,demos:c.demos,attempts:c.attempts.map(({policy,...a})=>a),solved:c.solved,exhausted,limit,rank,...(c.tutorial?{tutorial:true}:{}),...(c.solved||exhausted?{answer:describe(c.target)}:{})};
  }
- const api={validPolicy,fire,matches,fingerprint,createCase,createTutorialCase,testCase,publicCase,describe,scenarios,facts,atoms,sceneClear,pushTime,needsComparison,simpleColorPolicy,simpleExitPolicy,simplePumpkinOrderPolicy,normalizeLightCue,normalizeSceneryCue};
+ const api={validPolicy,hypothesisKey,fire,matches,fingerprint,createCase,createTutorialCase,testCase,publicCase,describe,scenarios,facts,atoms,sceneClear,pushTime,needsComparison,simpleColorPolicy,simpleExitPolicy,simplePumpkinOrderPolicy,normalizeLightCue,normalizeSceneryCue};
  if(typeof module!=='undefined')module.exports=api;root.MidnightInduction=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

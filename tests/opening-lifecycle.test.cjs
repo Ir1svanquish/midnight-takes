@@ -2,12 +2,13 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const D=require('../director-engine.js'),I=require('../induction.js'),Opening=require('../opening-sequence.js');
 const Progress=require('../progress.js');
+const {CueTrip}=require('../ghost-flight.js');
 const read=name=>fs.readFileSync(path.join(__dirname,'..',name),'utf8');
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
 // Execute the shipped scripts unchanged. Time, navigation and canvas painting are
 // controlled here so lifecycle events can be tested without a running service.
-async function mount({arrival=false,direct=false,mode='til',staged=false,played=false,started=false,reduced=false,desk=true,finish=null,difficulty='standard',intro='done',tried=false,tutorial=false,local=null}={}){
+async function mount({arrival=false,direct=false,mode='til',staged=false,played=false,started=false,reduced=false,desk=true,finish=null,difficulty='standard',intro='done',tried=false,tutorial=false,local=null,trip=null}={}){
  const internal=tutorial?I.createTutorialCase():I.createCase(17,difficulty);if(finish==='solved')I.testCase(internal,internal.target,'The right rule');if(finish==='exhausted')for(let n=0;n<6;n++)I.testCase(internal,{rules:[]},'Still '+n);if(tried)I.testCase(internal,{rules:[]},'Keep still');
  const current=I.publicCase(internal);current.id='opening-lifecycle-case';const requests=[];
  const storage=new Map(),saved=local??new Map(intro===null?[]:[['midnight.til.intro',intro]]);
@@ -48,10 +49,10 @@ async function mount({arrival=false,direct=false,mode='til',staged=false,played=
   location:{hash:direct?'#stage-entry':'',pathname:mode==='til'?'/rehearsal.html':'/index.html',search:'',assign:url=>{navigation=url},reload(){}},
   history:{replaceState(){context.location.hash=''}},
   MidnightDirector:D,MidnightOpening:Opening,MidnightStage:{ready:Promise.resolve(),draw(canvas,scene,take,time,mini,preview,effects){draws.push({canvas,scene,take,time,effects});return null},ghostBounds(){}},
-  MidnightGhostFlight:{mount:()=>({cancel(){}})},MidnightReadback:{status:async()=>({ready:true})},
+  MidnightGhostFlight:{mount:()=>trip??{cancel(){}}},MidnightReadback:{status:async()=>({ready:true})},
   fetch:async(url,options)=>{requests.push({url,body:options?.body});let next=current;if(url==='/api/til/new'){
    const request=JSON.parse(options.body);next={...I.publicCase(request.tutorial?I.createTutorialCase():I.createCase(18,request.difficulty)),id:'next-round'};
-  }return {ok:true,json:async()=>({case:next})}}};
+  }return {ok:true,json:async()=>({case:structuredClone(next)})}}};
  context.window=context;vm.createContext(context);vm.runInContext(read('preparation.js'),context);
  context.MidnightResults={mount:()=>({show:poster=>posters.push(poster),busy(){},close(){}})};
  if(desk)vm.runInContext(read('induction-desk.js'),context);
@@ -116,6 +117,23 @@ test('reopening the browser restores a playing round and its draft from local st
  assert.equal(b.el('demo-panel').hidden,false);
  assert.equal(b.el('demos').children.length,3);
  assert.equal(b.el('prompt').value,'Push under warm light.');
+});
+
+test('browser Back restores a guess that committed while the ghost was returning',async()=>{
+ const trip=new CueTrip({depart:async()=>{},returnTo:(_destination,signal)=>new Promise(resolve=>signal.addEventListener('abort',resolve,{once:true})),reset(){}});
+ const a=await mount({played:true,started:true,trip});
+ const updated=I.createCase(17,'standard');I.testCase(updated,{rules:[]},'Keep still');
+ a.context.MidnightReadback.read=async()=>{
+  a.current.attempts=I.publicCase(updated).attempts;
+  return {case:structuredClone(a.current)};
+ };
+ a.el('prompt').value='Keep still';a.el('prompt').dispatchEvent({type:'input'});
+ const test=a.el('test-cue').onclick();await settle();
+ assert.equal(trip.phase,'returning');assert.equal(a.el('guess-budget').textContent,'0 / 6 guesses');
+ a.event('pagehide',{persisted:true});await test;
+ a.event('pageshow',{persisted:true});await settle();
+ assert.equal(a.el('guess-budget').textContent,'1 / 6 guesses');
+ assert.equal(a.el('tests-panel').hidden,false);
 });
 
 test('a finished tutorial survives an interrupted replay and is counted only once after reopening',async()=>{

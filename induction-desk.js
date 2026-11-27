@@ -274,6 +274,7 @@
   'subject-mismatch':'I mixed up which pumpkin you meant. Please retry. No test used.',
   'exit-omitted':'I missed the exit direction in your cue. Please retry. No test used.',
   'exit-timing':'I missed when to push in relation to the actor’s exit. Please retry. No test used.',
+  'unchanged-rule':'I read the same rule as a previous guess. Revise the rule to try again. No test used.',
   'rug-depth':'Describe how wide the rug is across the stage, using floorboards. No test used.'
  };
  $('test-cue').onclick=async()=>{
@@ -349,8 +350,15 @@
   MidnightPreparation.reveal(()=>{opening=false;preparing=false;if(!staged)assemble();else{controls();draw();$('play').focus({preventScroll:true})}});
  }
  $('start-game').onclick=startGame;
- addEventListener('pageshow',e=>{if(e.persisted){opening=false;if(building)assemble();else{controls();draw()}}},{signal:modeSignal});
+ let refreshOnReturn=false;
+ addEventListener('pageshow',e=>{
+  if(!e.persisted)return;
+  opening=false;
+  if(refreshOnReturn){refreshOnReturn=false;ready=false;controls();connect();return}
+  if(building)assemble();else{controls();draw()}
+ },{signal:modeSignal});
  const halt=()=>{stop();cancelAnimationFrame(buildRaf);trip.cancel()};
- $('reconnect').onclick=connect;document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()},{signal:modeSignal});addEventListener('pagehide',halt,{signal:modeSignal});
+ $('reconnect').onclick=connect;document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()},{signal:modeSignal});
+ addEventListener('pagehide',()=>{refreshOnReturn=trip.busy||committed||canceling;halt()},{signal:modeSignal});
  modeSignal?.addEventListener('abort',halt,{once:true});connect();
 });

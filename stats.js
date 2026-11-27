@@ -74,5 +74,6 @@
   document.querySelector(selector).append(button);
  }
  dialog.addEventListener('close',()=>document.dispatchEvent(new Event('stats:close')));
+ addEventListener('stats:recorded',()=>{if(dialog.open)refresh()});
  addEventListener('storage',event=>{if(dialog.open&&(event.key===null||event.key.startsWith(progress.prefix)))refresh()});
 })();

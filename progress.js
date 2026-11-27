@@ -1,7 +1,7 @@
 (function(root,factory){
  const api=factory();
  if(typeof module==='object'&&module.exports)module.exports=api;
- else root.MidnightProgress=api.create(()=>root.localStorage);
+ else root.MidnightProgress=api.create(()=>root.localStorage,()=>root.dispatchEvent(new Event('stats:recorded')));
 })(globalThis,()=>{
  'use strict';
  const prefix='midnight.results.v1.';
@@ -13,13 +13,16 @@
   if(entry.mode==='bts')return range(entry.attempts,10)&&range(entry.score,1000)&&range(entry.similarity,100);
   return false;
  }
- function create(storage){
+ function create(storage,onRecord=()=>{}){
   // A key per round lets different tabs save different results independently.
   function record(entry){
    if(!valid(entry))return;
    try{
     const store=storage(),key=prefix+entry.mode+'.'+entry.id;
-    if(!store.getItem(key))store.setItem(key,JSON.stringify({...entry,endedAt:Date.now()}));
+    if(!store.getItem(key)){
+     store.setItem(key,JSON.stringify({...entry,endedAt:Date.now()}));
+     onRecord();
+    }
    }catch{}
   }
   function report(){
