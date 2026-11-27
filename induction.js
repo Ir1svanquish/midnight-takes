@@ -27,7 +27,8 @@
   if(e.field)return JSON.stringify([e.field,e.is]);
   if(e.not!==undefined)return 'not('+expressionKey(e.not)+')';
   const kind=e.all?'all':'any';
-  return kind+'('+e[kind].map(expressionKey).sort().join(',')+')';
+  const terms=e[kind].flatMap(function flatten(term){return term[kind]?term[kind].flatMap(flatten):[expressionKey(term)]});
+  return kind+'('+[...new Set(terms)].sort().join(',')+')';
  }
  function hypothesisKey(p,temporal){
   const rules=p.rules.map(r=>JSON.stringify([temporal?(r.phase??'before'):'push',expressionKey(r.when)]));
@@ -446,10 +447,38 @@
   const names={lightTemperature:e.is+' lighting',lightColor:e.is+' lighting',lightSide:'light on the '+e.is,exitDirection:'actor exiting '+e.is,actorDepth:'actor initially at the '+e.is,largePumpkinDepth:'large floor pumpkin at the '+e.is,mediumPumpkinDepth:'medium floor pumpkin at the '+e.is,smallPumpkinDepth:'small floor pumpkin at the '+e.is,largeAheadOfSmall:e.is?'large floor pumpkin closer than the small one':'large floor pumpkin behind the small one'};return names[e.field];
  }
  function describe(p){return p.rules.length?p.rules.map(r=>'Push'+(r.phase==='after'?' after the actor leaves':r.phase==='before'?' before the actor leaves':'')+' if '+describeExpression(r.when)+'.').join(' ')+' Otherwise, keep still.':'Keep the chair still.'}
+ const assistAtoms=new Map();
+ const assistSuggestions=[...atomOptions('twisted'),...fields.exitDirection.map(side=>eq('exitDirection',side))].map(atom=>{
+  const phrase=describeExpression(atom).replace(/^the /i,'').replace(/^actor exiting /,'actor exits ');
+  const label=phrase[0].toUpperCase()+phrase.slice(1);
+  assistAtoms.set(label.toLowerCase(),atom);
+  return label;
+ });
+ const assistOperators={'and':'and','or':'or','and-not':'and not'};
+ const assistJoin=(operator,a,b)=>operator==='or'?or(a,b):and(a,operator==='and-not'?not(b):b);
+ function assistAtom(rule){
+  const expression=rule?.when;
+  return (expression?.field||expression?.not?.field)&&validExpression(expression)?expression:null;
+ }
+ function assistHypothesis(answer){
+  const {conditions,operators,phase}=answer||{};
+  if(!Array.isArray(conditions)||conditions.length!==3||conditions.some(c=>typeof c!=='string'||!c.trim()||Array.from(c).length>120))return null;
+  if(!Array.isArray(operators)||operators.length!==2||operators.some(op=>typeof op!=='string'||!Object.hasOwn(assistOperators,op))||!['before','after'].includes(phase))return null;
+  const slots=conditions.map(value=>{
+   const text=value.trim().replace(/\s+/g,' ').replace(/\.$/,'');
+   const alias=assistAtoms.get(text.toLowerCase());
+   const cue='Push the chair if '+text+'. Otherwise, keep still.';
+   const local=alias||assistAtom((simpleColorPolicy(cue)||simplePumpkinOrderPolicy(cue))?.rules[0]);
+   return {text:alias?describeExpression(alias):text,cue,local};
+  });
+  const [first,second,third]=slots.map(slot=>slot.text),[inside,outside]=operators;
+  const cue='Push '+phase+' the actor leaves if (('+first+' '+assistOperators[inside]+' '+second+') '+assistOperators[outside]+' '+third+'). Otherwise, keep still.';
+  return {cue,slots,combine:([a,b,c])=>a&&b&&c&&policy(assistJoin(outside,assistJoin(inside,a,b),c),phase)};
+ }
  function publicCase(c){
   const exhausted=!c.solved&&c.attempts.length>=limit,rank=c.solved?{stars:limit-c.attempts.length+1,label:['A natural.','Sharp eye.','Great deduction.','Well reasoned.','Found the thread.','Just in time.'][c.attempts.length-1]}:null;
-  return {id:c.id,difficulty:c.difficulty,demos:c.demos,attempts:c.attempts.map(({policy,...a})=>a),solved:c.solved,exhausted,limit,rank,...(c.tutorial?{tutorial:true}:{}),...(c.solved||exhausted?{answer:describe(c.target)}:{})};
+  return {id:c.id,difficulty:c.difficulty,demos:c.demos,attempts:c.attempts.map(({policy,...a})=>a),solved:c.solved,exhausted,limit,rank,...(c.difficulty==='twisted'?{assist:{suggestions:assistSuggestions}}:{}),...(c.tutorial?{tutorial:true}:{}),...(c.solved||exhausted?{answer:describe(c.target)}:{})};
  }
- const api={validPolicy,hypothesisKey,fire,matches,fingerprint,createCase,createTutorialCase,testCase,publicCase,describe,scenarios,facts,atoms,sceneClear,pushTime,needsComparison,simpleColorPolicy,simpleExitPolicy,simplePumpkinOrderPolicy,normalizeLightCue,normalizeSceneryCue};
+ const api={validPolicy,hypothesisKey,fire,matches,fingerprint,createCase,createTutorialCase,testCase,publicCase,describe,assistAtom,assistHypothesis,scenarios,facts,atoms,sceneClear,pushTime,needsComparison,simpleColorPolicy,simpleExitPolicy,simplePumpkinOrderPolicy,normalizeLightCue,normalizeSceneryCue};
  if(typeof module!=='undefined')module.exports=api;root.MidnightInduction=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

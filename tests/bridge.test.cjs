@@ -158,6 +158,59 @@ test('a previously tested hypothesis cannot spend another guess just by changing
  assert.deepEqual((await submit('Second wording',1)).body,{unclear:true,reason:'unchanged-rule'});
  assert.equal((await f.request('GET','/api/til',player)).body.case.attempts.length,1);
 });
+test('Hard assist combines player-selected operators and timing without a model call for listed conditions',async t=>{
+ const I=require('../induction.js'),stored=new Map(),seen=[];
+ const f=await fixture(t,async(...args)=>{seen.push(args);throw Error('Unexpected model call')},{caseStore:stored});
+ for(const [seed,inner,conditions,phase] of [
+  [3,'or',['Rug spans more than 2 floorboards','Cool lighting','Actor exits right'],'before'],
+  [6,'and-not',['Rug spans less than 3 floorboards','Large floor pumpkin is left of the medium floor pumpkin','Actor exits left'],'after']
+ ]){
+  const player=await f.session(),id=player.split('=')[1].split('.')[0],round=I.createCase(seed,'twisted');
+  round.until=Date.now()+60000;stored.set(id,round);
+  const {body:{case:c}}=await f.request('GET','/api/til',player);
+  assert.deepEqual(Object.keys(c.assist),['suggestions']);
+  assert.ok(conditions.every(label=>c.assist.suggestions.includes(label)));
+  assert.ok(!('target' in c));
+  const data={scene:'induction',assist:{conditions,operators:[inner,'and'],phase},caseId:c.id,attempt:0};
+  const reply=await f.post(player,data);
+  assert.equal(reply.status,200);
+  assert.equal(reply.body.case.attempts[0].passed,5);
+  assert.equal(reply.body.case.attempts[0].trainingPassed,3);
+  assert.equal(reply.body.case.attempts[0].readback,I.describe(round.target));
+  assert.equal((await f.post(player,data)).body.replayed,true);
+ }
+ assert.equal(seen.length,0);
+});
+test('Hard assist reads a typed slot alone and refuses a compound reading for that slot',async t=>{
+ const I=require('../induction.js'),stored=new Map(),seen=[];
+ let split=true;
+ const rug={field:'rugLength',op:'gt',value:2},cool={field:'lightTemperature',is:'cool'};
+ const f=await fixture(t,async(scene,cue)=>{
+  seen.push([scene,cue]);return {policy:{rules:[{when:split?{all:[rug,cool]}:rug}]}};
+ },{caseStore:stored});
+ const player=await f.session(),id=player.split('=')[1].split('.')[0],round=I.createCase(3,'twisted');
+ round.until=Date.now()+60000;stored.set(id,round);
+ const data={scene:'induction',caseId:round.id,attempt:0,assist:{
+  conditions:['The rug takes up over two boards','Cool lighting','Actor exits right'],operators:['or','and'],phase:'before'
+ }};
+ const rejected=await f.post(player,data);
+ assert.deepEqual(rejected.body,{unclear:true,reason:'assist-slot-1',cached:false});
+ assert.equal(round.attempts.length,0);
+ split=false;const answer=await f.post(player,data);
+ assert.equal(answer.body.case.attempts[0].passed,5);
+ assert.match(answer.body.case.attempts[0].cue,/takes up over two boards/);
+ assert.deepEqual(seen,Array(2).fill(['induction','Push the chair if The rug takes up over two boards. Otherwise, keep still.']));
+});
+test('an incomplete Hard assist and assist on Medium leave the guess budget alone',async t=>{
+ const f=await fixture(t,async()=>{throw Error('Unexpected model call')});
+ for(const [difficulty,conditions] of [['twisted',['Cool lighting','','Actor exits right']],['standard',['Cool lighting','Rug spans more than 2 floorboards','Actor exits right']]]){
+  const player=await f.session(),{body:{case:c}}=await f.request('POST','/api/til/new',player,{difficulty});
+  const reply=await f.post(player,{scene:'induction',assist:{conditions,operators:['or','and'],phase:'after'},caseId:c.id,attempt:0});
+  assert.equal(reply.status,400);
+  assert.match(reply.body.error,/Fill each condition and choose both operators|available on Hard/);
+  assert.equal((await f.request('GET','/api/til',player)).body.case.attempts.length,0);
+ }
+});
 test('a fixed tutorial resumes, retains separate player progress and unlocks the regular pool',async t=>{
  const f=await fixture(t,async(_,cue)=>({policy:{rules:[{when:cue.includes('warm')?{field:'lightTemperature',is:'warm'}:{field:'lightColor',is:'amber'}}]}}));
  const a=await f.session(),b=await f.session(),start=player=>f.request('POST','/api/til/new',player,{difficulty:'first',tutorial:true});

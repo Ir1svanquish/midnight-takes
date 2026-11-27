@@ -104,21 +104,28 @@ function makeServer(reader,endpoint='http://127.0.0.1:8767',options={}){
      return json(200,{case:I.publicCase(getCase(player,true,data.difficulty,tutorial))});
     }
     const cap=data?.scene==='induction'?600:data?.scene==='director'?240:100;
-    if(!data||!['studio','lost','director','induction'].includes(data.scene)||typeof data.cue!=='string'||!data.cue.trim()||Array.from(data.cue).length>cap)return json(400,{error:'Write a cue of 1–'+cap+' characters.'});
-    let inductionCase;
+    const useAssist=data?.scene==='induction'&&Object.hasOwn(data,'assist');
+    if(!data||!['studio','lost','director','induction'].includes(data.scene)||!useAssist&&(typeof data.cue!=='string'||!data.cue.trim()||Array.from(data.cue).length>cap))return json(400,{error:'Write a cue of 1–'+cap+' characters.'});
+    let inductionCase,assisted;
     if(data.scene==='induction'){
      inductionCase=cases.get(player);
      if(!inductionCase||inductionCase.until<=Date.now()||inductionCase.id!==data.caseId)return json(409,{error:'This case has changed or expired. Reload to continue.'});
+     if(useAssist){
+      if(inductionCase.difficulty!=='twisted')return json(400,{error:'Rule assist is available on Hard.'});
+      assisted=I.assistHypothesis(data.assist);
+      if(!assisted)return json(400,{error:'Fill each condition and choose both operators and when to push.'});
+      data.cue=assisted.cue;
+     }
      const last=inductionCase.attempts.at(-1);
      if(last&&last.number===data.attempt+1&&last.cue===data.cue)return json(200,{case:I.publicCase(inductionCase),replayed:true});
      if(!Number.isInteger(data.attempt)||data.attempt!==inductionCase.attempts.length)return json(409,{error:'A newer test is ready. Reload to continue.'});
      if(inductionCase.solved||I.publicCase(inductionCase).exhausted)return json(409,{error:'This round is complete. Start a new round.'});
-     if(last?.cue.trim()===data.cue.trim())return json(400,{error:'Revise your rule before testing five new takes.'});
+     if(!useAssist&&last?.cue.trim()===data.cue.trim())return json(400,{error:'Revise your rule before testing five new takes.'});
     }
     if(data.scene==='director'&&!D.validState(data.current))return json(400,{error:'The working set is invalid. Reload the page.'});
     const {scene,cue}=data;let context={};
     const sceneryCue=inductionCase?I.normalizeSceneryCue(cue):'';
-    if(inductionCase&&rugDepth.test(sceneryCue))return json(200,{unclear:true,reason:'rug-depth'});
+    if(inductionCase&&(assisted?assisted.slots.some(slot=>rugDepth.test(slot.text)):rugDepth.test(sceneryCue)))return json(200,{unclear:true,reason:'rug-depth'});
     if(scene==='director')try{context=D.context(data.current,data.recent)}catch{return json(400,{error:'The previous scene context is invalid. Reload the page.'})}
     const key=JSON.stringify([player,scene,cue,context]);const hit=cache.get(key);
     if(scene!=='induction'&&hit&&hit.until>Date.now())return json(200,{...hit.result,cached:true});
@@ -126,10 +133,26 @@ function makeServer(reader,endpoint='http://127.0.0.1:8767',options={}){
     const controller=new AbortController();const cancel=()=>{if(!res.writableEnded)controller.abort()};res.on('close',cancel);
     if(inductionCase)pendingReads.set(player,{caseId:inductionCase.id,controller});
     try{
-     const localPolicy=inductionCase&&(I.simpleColorPolicy(sceneryCue)||I.simpleExitPolicy(sceneryCue)||I.simplePumpkinOrderPolicy(sceneryCue));
+     const localPolicy=assisted?assisted.combine(assisted.slots.map(slot=>slot.local)):inductionCase&&(I.simpleColorPolicy(sceneryCue)||I.simpleExitPolicy(sceneryCue)||I.simplePumpkinOrderPolicy(sceneryCue));
      const result=localPolicy?{policy:localPolicy}:await scheduler.run(player,async signal=>{
-      if(!budget.take('model'))throw failure('BUDGET_LIMIT','The studio has reached its hourly readback budget. Try later.',429);
-      const r=await reader(scene,cue,context,signal);
+      const read=text=>{
+       if(!budget.take('model'))throw failure('BUDGET_LIMIT','The studio has reached its hourly readback budget. Try later.',429);
+       return reader(scene,text,context,signal);
+      };
+      if(assisted){
+       const conditions=[];
+       for(const slot of assisted.slots){
+        let condition=slot.local;
+        if(!condition){
+         const {policy}=await read(slot.cue);
+         if(policy?.rules?.length===1&&!pumpkinSubjectMismatch(slot.text,policy)&&!exitReadbackIssue(slot.text,policy))condition=I.assistAtom(policy.rules[0]);
+         if(!condition)return {unclear:true,reason:'assist-slot-'+(conditions.length+1)};
+        }
+        conditions.push(condition);
+       }
+       return {policy:assisted.combine(conditions)};
+      }
+      const r=await read(cue);
       if(r?.unclear===true)return scene==='director'&&['light-controls','unsupported','conflicting','ambiguous','pumpkin-ambiguous'].includes(r.reason)?{unclear:true,reason:r.reason}:{unclear:true};
       if(scene==='director'&&D.validCommands(r?.commands))return {commands:r.commands};
       if(scene==='induction'&&I.validPolicy(r?.policy)){
