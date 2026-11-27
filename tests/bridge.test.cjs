@@ -10,13 +10,19 @@ async function fixture(t,reader,options={}){
  return {server,request,session:async()=>(await request('GET','/api/status')).headers['set-cookie'][0].split(';')[0],post:(cookie,data,extra)=>request('POST','/api/readback',cookie,data,extra)};
 }
 const cue='Wait for the bell.',policy={on:'bell',delay:0,only:'all'};
-async function wrongTimingRound(t){
+async function wrongExitRound(t){
  const cases=new Map();let calls=0;
  const caseStore={get(id){return cases.get(id)},set(id,value){cases.set(id,value)},prune(){}};
  const f=await fixture(t,async()=>{
-  const round=[...cases.values()][0],phase=round.target.rules[0].phase==='before'?'after':'before';
-  const value=1.5+calls++*.5;
-  return {policy:{rules:[{when:{field:'rugLength',op:'gt',value},phase}]}};
+  const I=require('../induction.js'),round=[...cases.values()][0];
+  const exit=I.atoms(round.target.rules[0].when).find(a=>a.field==='exitDirection');
+  const wrongSide={field:'exitDirection',is:exit.is==='left'?'right':'left'};
+  const clauses=[
+   wrongSide,
+   ...[1.5,2.5,3.5,4.5].map(value=>({all:[{field:'rugLength',op:'gt',value},wrongSide]})),
+   {all:[{field:'lightSide',is:'right'},wrongSide]},
+  ];
+  return {policy:{rules:[{when:clauses[calls++]}]}};
  },{caseStore});
  const player=await f.session(),c=(await f.request('POST','/api/til/new',player,{difficulty:'twisted'})).body.case;
  return {f,player,c,calls:()=>calls};
@@ -78,12 +84,12 @@ test('a curtain exit alias checks both the stated side and phase without consumi
  phase='after';
  assert.equal((await read()).body.case.attempts.length,1);
 });
-test('standalone curtain directions compile the side and the timing directly',async t=>{
+test('standalone curtain cues keep the exit side and ignore timing in new Hard rounds',async t=>{
  let calls=0;
  const f=await fixture(t,async()=>{calls++;return {unclear:true}});
  for(const [cue,expected] of [
-  ['Once the pumpkin guy is off through the left curtain, nudge the chair.',/after the actor leaves if actor exiting left/],
-  ['Give the chair a shove as the guy in the hat heads out through the right wing.',/before the actor leaves if actor exiting right/]
+  ['Once the pumpkin guy is off through the left curtain, nudge the chair.',/Push if actor exiting left/],
+  ['Give the chair a shove as the guy in the hat heads out through the right wing.',/Push if actor exiting right/]
  ]){
   const player=await f.session(),c=(await f.request('POST','/api/til/new',player,{difficulty:'twisted'})).body.case;
   const result=await f.post(player,{scene:'induction',cue,caseId:c.id,attempt:0});
@@ -110,7 +116,7 @@ test('a reader swapping a named pumpkin is refused without consuming a guess',as
  field='mediumPumpkinDepth';const right=await f.post(player,data);
  assert.equal(right.status,200);assert.equal(right.body.case.attempts.length,1);assert.match(right.body.case.attempts[0].readback,/medium floor pumpkin/);
 });
-test('readback keeps floor pumpkin order distinct from opening depth and exit timing',async t=>{
+test('readback keeps floor pumpkin order distinct from opening depth and exit side',async t=>{
  let calls=0;const f=await fixture(t,async()=>{
   calls++;
   return {policy:{rules:[{when:{all:[{field:'smallPumpkinDepth',is:'front'},{field:'largeVsSmall',is:'right'},{field:'exitDirection',is:'left'}]},phase:'after'}]}};
@@ -122,7 +128,7 @@ test('readback keeps floor pumpkin order distinct from opening depth and exit ti
  assert.match(simple.body.case.attempts[0].readback,/large floor pumpkin is right of the small floor pumpkin/);
  const combined=await testCue('After the actor exits left, push if the little pumpkin starts at the front and sits to the left of the big one.',1);
  assert.equal(combined.status,200);assert.equal(calls,1);
- assert.match(combined.body.case.attempts[1].readback,/Push after .*small floor pumpkin at the front.*large floor pumpkin is right of the small floor pumpkin.*actor exiting left/);
+ assert.match(combined.body.case.attempts[1].readback,/Push if .*small floor pumpkin at the front.*large floor pumpkin is right of the small floor pumpkin.*actor exiting left/);
 });
 test('saved rounds keep their original pumpkin rule, and new rounds reject relative depth for free',async t=>{
  const I=require('../induction.js'),stored=Object.assign(new Map(),{prune(){}});
@@ -148,7 +154,7 @@ test('saved rounds keep their original pumpkin rule, and new rounds reject relat
  assert.equal((await f.request('GET','/api/til',player)).body.case.attempts.length,0);
 });
 test('difficulty can change before guessing but a started round cannot be replaced before completion',async t=>{
- const {f,player,c}=await wrongTimingRound(t);
+ const {f,player,c}=await wrongExitRound(t);
  assert.equal(c.difficulty,'twisted');
  await f.post(player,{scene:'induction',cue:'First rug theory',caseId:c.id,attempt:0});
  const blocked=await f.request('POST','/api/til/new',player,{difficulty:'first'});
@@ -184,30 +190,34 @@ test('a previously tested hypothesis cannot spend another guess just by changing
 test('Hard assist applies left, right and flat layouts without a model call for listed conditions',async t=>{
  const I=require('../induction.js'),stored=new Map(),seen=[];
  const f=await fixture(t,async(...args)=>{seen.push(args);throw Error('Unexpected model call')},{caseStore:stored});
- for(const [seed,layout,conditions,operators,phase] of [
-  [3,'left',['Rug spans more than 2 floorboards','Cool lighting','Actor exits right'],['or','and'],'before'],
-  [3,'right',['Actor exits right','Rug spans more than 2 floorboards','Cool lighting'],['and','or'],'before'],
-  [3,'flat',['Rug spans more than 2 floorboards','Cool lighting','Actor exits right'],['or','and'],'before'],
-  [6,'right',['Actor exits left','Rug spans less than 3 floorboards','Large floor pumpkin is left of the medium floor pumpkin'],['and','and-not'],'after']
+ for(const [seed,layout,conditions,operators] of [
+  [3,'left',['Rug spans more than 2 floorboards','Cool lighting','Actor exits right'],['or','and']],
+  [4,'right',['Actor exits right','Large floor pumpkin at the back','Rug spans more than 3 floorboards'],['and','or']],
+  [6,'flat',['Actor exits left','Rug spans less than 3 floorboards','Large floor pumpkin is left of the medium floor pumpkin'],['and','and']]
  ]){
   const player=await f.session(),id=player.split('=')[1].split('.')[0],round=I.createCase(seed,'twisted');
-  round.assistLayout=layout;
   round.until=Date.now()+60000;stored.set(id,round);
   const {body:{case:c}}=await f.request('GET','/api/til',player);
   assert.deepEqual(Object.keys(c.assist).sort(),['layout','suggestions']);
   assert.equal(c.assist.layout,layout);
   assert.ok(conditions.every(label=>c.assist.suggestions.includes(label)));
   assert.ok(!('target' in c));
-  const data={scene:'induction',assist:{conditions,operators,phase,layout},caseId:c.id,attempt:0};
+  const data={scene:'induction',assist:{conditions,operators,layout},caseId:c.id,attempt:0};
   const stale=await f.post(player,{...data,assist:{...data.assist,layout:layout==='right'?'left':'right'}});
   assert.equal(stale.status,409);
   const reply=await f.post(player,data);
   assert.equal(reply.status,200);
   assert.equal(reply.body.case.attempts[0].passed,5);
   assert.equal(reply.body.case.attempts[0].trainingPassed,3);
-  assert.equal(I.hypothesisKey(round.attempts[0].policy,true),I.hypothesisKey(round.target,true));
-  if(layout==='right')assert.match(reply.body.case.attempts[0].readback,/if \(actor exiting (?:right|left) and \(/);
-  if(layout==='flat')assert.match(reply.body.case.attempts[0].cue,/if the rug spans more than 2 floorboards or cool lighting and actor exiting right\./);
+  assert.equal(I.hypothesisKey(round.attempts[0].policy,false),I.hypothesisKey(round.target,false));
+  if(layout==='right'){
+   assert.match(reply.body.case.attempts[0].readback,/if actor exiting right and \(large floor pumpkin at the back or the rug spans more than 3 floorboards\)/);
+   assert.deepEqual(reply.body.case.answerNote.conditions,['The actor exits right','Either the large floor pumpkin is in the back half of the stage or the rug spans more than 3 floorboards']);
+  }
+  if(layout==='flat'){
+   assert.doesNotMatch(reply.body.case.attempts[0].cue,/[()]/);
+   assert.equal(reply.body.case.answerNote.conditions.length,3);
+  }
   assert.equal((await f.post(player,data)).body.replayed,true);
   assert.equal((await f.request('GET','/api/til',player)).body.case.assist.layout,layout);
  }
@@ -225,7 +235,7 @@ test('Hard assist reads a typed slot alone and refuses a compound reading for th
  round.until=Date.now()+60000;stored.set(id,round);
  assert.equal((await f.request('GET','/api/til',player)).body.case.assist.layout,'left');
  const data={scene:'induction',caseId:round.id,attempt:0,assist:{
-  conditions:['The rug takes up over two boards','Cool lighting','Actor exits right'],operators:['or','and'],phase:'before'
+  conditions:['The rug takes up over two boards','Cool lighting','Actor exits right'],operators:['or','and']
  }};
  const rejected=await f.post(player,data);
  assert.deepEqual(rejected.body,{unclear:true,reason:'assist-slot-1',cached:false});
@@ -304,7 +314,7 @@ test('both game modes can load shared styling and the theatre mark from the real
  assert.equal((await f.request('GET','/.kiro/agents/picture-reader.json')).status,404);
 });
 test('the sixth failed TIL guess reveals the rule and further submissions never call the model',async t=>{
- const {f,player,c,calls}=await wrongTimingRound(t);
+ const {f,player,c,calls}=await wrongExitRound(t);
  for(let i=0;i<6;i++){const r=await f.post(player,{scene:'induction',cue:'Rug theory '+i,caseId:c.id,attempt:i});assert.equal(r.status,200);assert.equal(r.body.case.exhausted,i===5);if(i<5)assert.equal(r.body.case.answer,undefined)}
  const ended=(await f.request('GET','/api/til',player)).body.case;assert.ok(ended.answer);assert.equal(ended.attempts.length,6);
  assert.equal((await f.post(player,{scene:'induction',cue:'Try again',caseId:c.id,attempt:6})).status,409);assert.equal(calls(),6);

@@ -6,7 +6,7 @@
  const assistForm=$('rule-assist'),assistToggle=$('rule-assist-toggle'),assistPhase=$('assist-phase'),assistFields=['assist-first','assist-second','assist-third'].map($);
  const assistOperators=['assist-operator-first','assist-operator-second'].map($),assistPair=$('assist-pair');
  const labels={first:'First call · Easy',standard:'Mixed details · Medium',twisted:'Exit cues · Hard'};
- const results=MidnightResults.mount(modeSignal);
+ const results=MidnightResults.mount(modeSignal,$('replay-rule'));
  let shownResult;
  let state=null,batch=null,group='demo',index=0,example=true,at=0,duration=6,running=false,raf=0,last=0,pending=false,canceling=false,committed=false,ready=false,ghostOpacity=1,preparing=false,opening=false,changingRound=false;
  let building=false,buildTime=null,buildRaf=0,awaitingPlay=false,roundRevealed=false,staged=false;
@@ -17,7 +17,7 @@
  const writeLocal=(key,value)=>{try{localStorage.setItem(key,value)}catch{}};
  let useAssist=false;
  const assistKey=()=>state?'midnight.til.assist.'+state.id:null;
- const assistAnswer=()=>({conditions:assistFields.map(field=>field.value),operators:assistOperators.map(field=>field.value),phase:assistPhase.value});
+ const assistAnswer=()=>({conditions:assistFields.map(field=>field.value),operators:assistOperators.map(field=>field.value),...(state.timingMatters?{phase:assistPhase.value}:{})});
  function layOutAssist(layout){
   const [first,second,third]=assistFields,[firstOp,secondOp]=assistOperators,conditions=$('assist-conditions'),order=$('assist-order');
   order.hidden=layout!=='flat';order.textContent=layout==='flat'?'Apply the operators from top to bottom.':'';
@@ -44,7 +44,11 @@
    const option=document.createElement('option');option.value=label;suggestions.append(option);
   }
   assistFields.forEach((field,index)=>field.value=draft?.conditions?.[index]??'');
-  assistOperators.forEach((field,index)=>field.value=draft?.operators?.[index]??'');
+  assistOperators.forEach((field,index)=>{
+   const negative=Array.from(field.options??[]).find(option=>option.value==='and-not');
+   if(negative)negative.hidden=negative.disabled=!state.timingMatters;
+   field.value=draft?.operators?.[index]??'';
+  });
   assistPhase.value=draft?.phase??'';
   useAssist=draft?.active===true;
  }
@@ -94,7 +98,7 @@
  const canReplayTutorial=()=>!!state&&preparing&&!guided()&&(!state.attempts.length||state.solved||state.exhausted);
  function prepareRound(){
   $('prep-difficulty').value=state.difficulty;
-  $('prep-level-note').textContent=guided()?'Learn to write and revise a rule in your first round. Finish it to unlock Medium and Hard.':{first:'One clue. Push or stay still.',standard:'Two clues, combined. Push or stay still.',twisted:'Two scenery clues, an exit side, and before/after timing.'}[state.difficulty];
+  $('prep-level-note').textContent=guided()?'Learn to write and revise a rule in your first round. Finish it to unlock Medium and Hard.':{first:'One clue. Push or stay still.',standard:'Two clues, combined. Push or stay still.',twisted:state.timingMatters?'Two scenery clues, an exit side, and before/after timing.':'Two scenery clues and an exit side. Push or stay still.'}[state.difficulty];
   if(preparing){stop();if(!prep.open)MidnightPreparation.show()}
  }
  const watched=new Set(),openedExamples=new Set();let lastSaved='';
@@ -168,20 +172,24 @@
   results.show({
    ending:state.solved?'success':'failure',title:state.solved?'Rule Found':'Case Closed',mode:'Take It Literally',
    scoreLabel:'Final test match',
-   credits,answer:state.answer,reviewLabel:'Review takes',values:state.attempts.map(a=>a.passed),
+   credits,answer:state.answer,answerNote:state.answerNote,reviewLabel:'Review takes',values:state.attempts.map(a=>a.passed),
    first:1,max:5,limit:state.limit,axis:'Guess',axisLabel:'Guesses used',chartTitle:'Matches by guess',valueUnit:' / 5'
   });
  }
  function controls(){
   const finished=state?.solved||state?.exhausted,locked=pending||canceling||preparing||building,n=Array.from(prompt.value).length,w=prompt.value.trim().match(/\S+/g)?.length||0;
   const tutorial=guided();
+  $('replay-rule').hidden=!finished||!state.answer;
+  $('lesson-sheet').hidden=!!finished;
+  $('guess-editor').hidden=!!finished;
+  $('observation-help').hidden=!!finished;
   $('prep-difficulty').hidden=tutorial;$('prep-difficulty-label').hidden=tutorial;$('prep-intro-difficulty').hidden=!tutorial;
   $('prep-replay-tutorial').hidden=!canReplayTutorial();
   $('prep-replay-tutorial').disabled=!ready||pending||canceling||opening||building;
   MidnightPreparation.update({pending:!ready||pending||canceling,resume:!!state&&(hasStarted(state.id)||state.attempts.length>0)});$('prep-difficulty').disabled=!ready||pending||canceling||opening||!canChooseOpeningDifficulty();
   $('count').textContent=w+(w===1?' word':' words')+(n>500?' · '+n+'/600':'');
   const unchanged=state?.attempts.at(-1)?.cue.trim()===prompt.value.trim();
-  const incomplete=useAssist?[...assistFields,...assistOperators,assistPhase].some(field=>!field.value.trim()):!prompt.value.trim()||n>600||unchanged;
+  const incomplete=useAssist?[...assistFields,...assistOperators].some(field=>!field.value.trim())||state.timingMatters&&!assistPhase.value:!prompt.value.trim()||n>600||unchanged;
   $('test-cue').disabled=!ready||locked||finished||incomplete;
   $('test-cue').textContent=pending?'Reading your rule…':'Test on 5 new takes';
   $('test-cue').hidden=!!finished;
@@ -191,6 +199,7 @@
   assistToggle.hidden=!state?.assist||!!finished;assistToggle.disabled=prompt.disabled;
   assistToggle.setAttribute('aria-expanded',String(useAssist));assistToggle.textContent=useAssist?'Write instead':'Rule assist';
   assistForm.hidden=!useAssist;assistForm.disabled=prompt.disabled;
+  $('assist-timing').hidden=!state?.timingMatters;
   $('cancel-read').hidden=!pending||committed||canceling||changingRound;$('new-case').disabled=!ready||locked||!finished;$('difficulty').disabled=!ready||locked||!finished;
   $('round-results').hidden=!finished;results.busy(changingRound);
   $('reconnect').disabled=locked;
@@ -282,7 +291,7 @@
   saveResult(next);
   document.body.classList.add('stage-loaded');const changed=state?.id!==next.id;state=next;if(changed){$('demo-panel').classList.remove('reels-enter');watched.clear();lastSaved='';awaitingPlay=false;roundRevealed=played(state.id)||state.attempts.length>0;staged=roundRevealed||savedBeat('staged',state.id);$('demo-panel').hidden=!roundRevealed;page.classList.remove('awaiting-first-play','building-stage');preparing=!inPlace&&(arriving||!state.attempts.length&&!state.solved&&!state.exhausted&&!staged);$('difficulty').value=state.difficulty}
   if(changed)restoreAssist();
-  $('case-level').textContent=state.tutorial?'Tutorial · Easy':labels[state.difficulty]+(state.previousPumpkinRules?' · Previous rules':'');$('exit-help').hidden=state.difficulty!=='twisted';prepareRound();
+  $('case-level').textContent=state.tutorial?'Tutorial · Easy':labels[state.difficulty]+(state.previousPumpkinRules?' · Previous rules':'');$('exit-help').hidden=!state.timingMatters;prepareRound();
   const latest=state.attempts.at(-1),finished=state.solved||state.exhausted;showBatch(latest);renderHistory();$('batch-result').hidden=!latest;
   $('guess-budget').textContent=state.attempts.length+' / '+state.limit+' guesses';$('guess-marks').replaceChildren();for(let n=0;n<state.limit;n++){const mark=document.createElement('span'),a=state.attempts[n];mark.className='guess-mark'+(a?(a.passed===5?' won':' used'):'');if(a){mark.tabIndex=0;mark.setAttribute('role','img');mark.setAttribute('aria-label','Guess '+(n+1)+': '+a.passed+'/5 matched');mark.dataset.result=a.passed+'/5'}else mark.setAttribute('aria-hidden','true');$('guess-marks').append(mark)}
   if(latest){$('result-count').textContent=latest.passed+' / 5';$('result-detail').textContent='new takes matched · demos '+latest.trainingPassed+'/3';say(latest.readback)}else say('');

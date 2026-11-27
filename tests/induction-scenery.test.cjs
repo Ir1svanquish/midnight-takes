@@ -159,11 +159,13 @@ test('public cases hide policy and never-push faces multiple positive scenes',()
 });
 test('numeric counterexamples probe between hypothesis and target thresholds, including equality',()=>{
  const c=I.createCase(4,'first');c.target=policy({field:'rugLength',op:'lt',value:3});
+ delete c.halfRugs; // Resume a round started before the half-board change.
  const a=I.testCase(c,policy({field:'rugLength',op:'lt',value:2.25}),'Shorter than 2.25');assert.ok(a.passed<5);assert.ok(a.takes.some(t=>t.set.rug.span===2.5&&!t.ok));
  const b=I.testCase(c,policy({field:'rugLength',op:'lte',value:3}),'At most three');assert.ok(b.passed<5);assert.ok(b.takes.some(t=>t.set.rug.span===3&&!t.ok));
 });
 test('numeric probes retain companion predicates for a conjunctive hidden rule',()=>{
  const c=I.createCase(40,'twisted');c.target=policy({all:[{field:'rugLength',op:'lt',value:4},eq('actorDepth','front'),eq('largeAheadOfSmall',true)]});
+ delete c.halfRugs;
  const p=structuredClone(c.target);p.rules[0].when.all[0].op='lte';
  const a=I.testCase(c,p,'Inclusive boundary');assert.ok(a.passed<5);assert.ok(a.takes.some(t=>!t.ok&&t.set.rug.span===4));
 });
@@ -177,11 +179,22 @@ test('equivalent rug thresholds do not invent a length between playable sizes',(
  const c=I.createCase(4,'first');c.target=policy({field:'rugLength',op:'lt',value:3});
  const a=I.testCase(c,policy({field:'rugLength',op:'lte',value:2.5}),'At most two and a half');assert.equal(a.passed,5);
 });
+test('new TIL rounds use half-board rugs in demonstrations and newly tested scenes',()=>{
+ for(const c of [I.createTutorialCase(),...['first','standard','twisted'].map(level=>I.createCase(7,level))]){
+  assert.ok((c.pool??c.demos).every(t=>t.set.rug.span%1===.5));
+  assert.ok(c.demos.every(t=>t.set.rug.span%1===.5));
+  assert.ok(I.testCase(c,{rules:[]},'Keep still').takes.every(t=>t.set.rug.span%1===.5));
+ }
+ const c=I.createCase(4,'first'),shorter=policy({field:'rugLength',op:'lt',value:3}),atMost=policy({field:'rugLength',op:'lte',value:3});
+ c.target=shorter;
+ assert.equal(I.hypothesisKey(shorter,false,c.halfRugs),I.hypothesisKey(atMost,false,c.halfRugs));
+ assert.equal(I.testCase(c,atMost,'Three boards or shorter').passed,5);
+});
 test('six valid hypotheses exhaust a case and reveal its rule; earlier wins rank higher',()=>{
- const c=I.createCase(17);assert.equal(I.publicCase(c).limit,6);assert.equal(I.publicCase(c).answer,undefined);
+ const c=I.createCase(17);assert.equal(I.publicCase(c).limit,6);assert.equal(I.publicCase(c).answer,undefined);assert.equal(I.publicCase(c).answerNote,undefined);
  for(let i=0;i<6;i++)I.testCase(c,{rules:[]},'Never push '+i);
  const view=I.publicCase(c);assert.equal(view.exhausted,true);assert.equal(view.solved,false);assert.equal(view.answer,I.describe(c.target));
  assert.throws(()=>I.testCase(c,c.target,'Too late'),/complete/);
  const win=I.createCase(18);I.testCase(win,win.target,'A correct hypothesis');const victory=I.publicCase(win);
- assert.equal(victory.rank.stars,6);assert.equal(victory.exhausted,false);assert.equal(victory.answer,I.describe(win.target));
+ assert.equal(victory.rank.stars,6);assert.equal(victory.exhausted,false);assert.equal(victory.answer,I.describe(win.target));assert.ok(victory.answerNote.conditions.length);
 });

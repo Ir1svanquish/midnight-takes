@@ -169,7 +169,12 @@ html:has(.result-poster[open]){overflow:hidden}
 .poster-chart-unit{margin:8px 0 0;text-align:center;font-size:12px;color:var(--poster-muted)}
 .poster-answer{padding:10px 0 11px;border-top:1px solid #4f3e51;margin-bottom:12px}
 .poster-answer h3{font-size:13px;color:var(--poster-accent)}
-.poster-answer p{margin:4px 0 0;font-size:13px;line-height:1.4;color:var(--poster-ink)}
+.rule-note-body{font-size:13px;line-height:1.45}
+.rule-note-body p{margin:5px 0 0}
+.rule-note-body ul{margin:5px 0;padding-inline-start:1.3em}
+.rule-note-body li+li{margin-top:3px}
+.rule-note-body li::marker{color:var(--poster-accent,#ebc586)}
+.poster-answer .rule-note-body{color:var(--poster-ink)}
 .poster-continue{margin-top:auto;flex-shrink:0}
 .poster-actions{display:flex;flex-wrap:wrap;align-items:end;gap:10px}
 .poster-difficulty{flex:0 0 auto}

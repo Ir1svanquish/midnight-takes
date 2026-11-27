@@ -18,6 +18,7 @@
    <div id="compare-actions" class="compare-actions" hidden><button id="example-action" aria-pressed="true">Example ghost</button><button id="your-action" aria-pressed="false">Your cue</button></div>
   </section>
   <section class="console" aria-label="Rule desk">
+   <section id="replay-rule" class="rule-note replay-rule" aria-labelledby="replay-rule-title" hidden><h2 id="replay-rule-title" tabindex="-1">The hidden rule</h2><div class="rule-note-body"></div></section>
    <div id="lesson-sheet" class="paper">
     <div class="paperrow"><b id="lesson-kicker">CALL SHEET</b><span id="lesson-step">THE HIDDEN RULE</span></div>
     <h2 id="lesson-title">Watch. Guess. Revise.</h2>
@@ -31,32 +32,34 @@
    </div>
    <div class="controls">
     <div class="guess-budget"><span id="guess-budget">0 / 6 guesses</span><span id="guess-marks" role="group" aria-label="Guess results"></span></div>
+    <div id="guess-editor">
     <div class="labelrow"><label id="hypothesis-label" for="prompt">Your hypothesis</label><div class="hypothesis-meta"><span id="count">0 words</span><button id="rule-assist-toggle" type="button" aria-expanded="false" aria-controls="rule-assist" hidden>Rule assist</button></div></div>
     <textarea id="prompt" rows="4" maxlength="600" spellcheck="false" placeholder="Push the chair when… Otherwise, keep still." aria-describedby="cue-help" disabled></textarea>
     <fieldset id="rule-assist" aria-label="Rule assist" aria-describedby="assist-order" hidden disabled>
      <div id="assist-conditions">
       <div id="assist-pair" class="assist-pair" role="group" aria-label="Conditions 1 and 2">
        <input id="assist-first" list="assist-options" maxlength="120" aria-label="First condition" placeholder="First condition" autocomplete="off">
-       <select id="assist-operator-first" class="assist-link" aria-label="First operator"><option value="">Choose operator</option><option value="and">AND</option><option value="or">OR</option><option value="and-not">AND NOT</option></select>
+       <select id="assist-operator-first" class="assist-link" aria-label="First operator"><option value="">Choose operator</option><option value="and">AND</option><option value="or">OR</option><option value="and-not" hidden disabled>AND NOT</option></select>
        <input id="assist-second" list="assist-options" maxlength="120" aria-label="Second condition" placeholder="Second condition" autocomplete="off">
       </div>
-      <select id="assist-operator-second" class="assist-link" aria-label="Second operator"><option value="">Choose operator</option><option value="and">AND</option><option value="or">OR</option><option value="and-not">AND NOT</option></select>
+      <select id="assist-operator-second" class="assist-link" aria-label="Second operator"><option value="">Choose operator</option><option value="and">AND</option><option value="or">OR</option><option value="and-not" hidden disabled>AND NOT</option></select>
       <input id="assist-third" list="assist-options" maxlength="120" aria-label="Third condition" placeholder="Third condition" autocomplete="off">
      </div>
      <p id="assist-order" hidden></p>
      <datalist id="assist-options"></datalist>
-     <div class="assist-timing">
+     <div id="assist-timing" class="assist-timing" hidden>
       <label for="assist-phase">Push timing</label>
       <select id="assist-phase"><option value="">Choose when to push</option><option value="before">Before the actor leaves</option><option value="after">After the actor leaves</option></select>
      </div>
     </fieldset>
     <p id="cue-help" class="cue-help">Six hypotheses. Five fresh sets per guess. Earlier solves rank higher.</p>
     <button id="test-cue" class="read-cue" disabled>Test on 5 new takes</button><button id="cancel-read" hidden>Cancel read</button>
+    </div>
     <button id="round-results" class="round-results" type="button" aria-haspopup="dialog" aria-controls="result-poster" hidden><img src="assets/ghostlight-mark.svg" alt="" width="20" height="20"> View results <span aria-hidden="true">→</span></button>
     <div id="readback-panel" class="readback" hidden><b>Ghost’s readback</b><span id="readback" role="status"></span></div>
     <div id="batch-result" class="batch-result" hidden><strong id="result-count"></strong><span id="result-detail"></span></div>
     <p id="service" class="service" role="status">Connecting…</p><button id="reconnect" hidden>Reconnect</button>
-    <details class="help"><summary>What can I observe?</summary><p>Watch the light, the rug, the floor pumpkins and where the actor starts and exits.</p><p id="exit-help" hidden>Watch when the chair moves. Before = actor still onstage; after = actor fully offstage.</p></details>
+    <details id="observation-help" class="help"><summary>What can I observe?</summary><p>Watch the light, the rug, the floor pumpkins and where the actor starts and exits.</p><p id="exit-help" hidden>Watch when the chair moves. Before = actor still onstage; after = actor fully offstage.</p></details>
    </div>
   </section>
  </div>

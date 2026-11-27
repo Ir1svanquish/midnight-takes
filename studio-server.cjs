@@ -18,14 +18,14 @@ function pumpkinSubjectMismatch(cue,policy){
  const allowed=mentioned[0]+'PumpkinDepth';
  return policy.rules.some(r=>I.atoms(r.when).some(a=>/^(large|medium|small)PumpkinDepth$/.test(a.field)&&a.field!==allowed||a.field==='largeAheadOfSmall'||a.field.includes('Vs')));
 }
-function exitReadbackIssue(cue,policy){
+function exitReadbackIssue(cue,policy,checkTiming){
  const directionalExit=/\b(?:(after|once|before|as|while)\s+(?:the\s+)?(?:pumpkin[ -]?(?:actor|man|person)|actor|character|performer|he|they)\s+(?:has\s+)?)?(?:exit(?:s|ed|ing)?|leav(?:e|es|ing)|walk(?:s|ing)?\s+off|depart(?:s|ing)?)(?:\s+(?:to|towards?|on|via|through))?(?:\s+the)?\s+(left|right)\b/gi;
  const cues=[...cue.matchAll(directionalExit)];
  if(cues.length!==1)return null;
  const [,timing,side]=cues[0];
  const matches=policy.rules.filter(rule=>I.atoms(rule.when).some(a=>a.field==='exitDirection'&&a.is===side.toLowerCase()));
  if(!matches.length)return 'exit-omitted';
- if(!timing)return null;
+ if(!timing||!checkTiming)return null;
  const phase=/^(after|once)$/i.test(timing)?'after':'before';
  return matches.some(rule=>(rule.phase??'before')===phase)?null:'exit-timing';
 }
@@ -114,8 +114,9 @@ function makeServer(reader,endpoint='http://127.0.0.1:8767',options={}){
       if(inductionCase.difficulty!=='twisted')return json(400,{error:'Rule assist is available on Hard.'});
       const layout=inductionCase.assistLayout??'left';
       if((data.assist?.layout??'left')!==layout)return json(409,{error:'Reload to use this round’s rule layout.'});
-      assisted=I.assistHypothesis(data.assist,layout);
-      if(!assisted)return json(400,{error:'Fill each condition and choose both operators and when to push.'});
+      const timingMatters=I.judgesTiming(inductionCase);
+      assisted=I.assistHypothesis(data.assist,layout,timingMatters);
+      if(!assisted)return json(400,{error:'Fill each condition and choose both operators'+(timingMatters?' and when to push.':'.')});
       data.cue=assisted.cue;
      }
      const last=inductionCase.attempts.at(-1);
@@ -126,6 +127,7 @@ function makeServer(reader,endpoint='http://127.0.0.1:8767',options={}){
     }
     if(data.scene==='director'&&!D.validState(data.current))return json(400,{error:'The working set is invalid. Reload the page.'});
     const {scene,cue}=data;let context={};
+    const checkTiming=inductionCase?.difficulty!=='twisted'||I.judgesTiming(inductionCase);
     const sceneryCue=inductionCase?I.normalizeSceneryCue(cue):'';
     if(inductionCase&&(assisted?assisted.slots.some(slot=>rugDepth.test(slot.text)):rugDepth.test(sceneryCue)))return json(200,{unclear:true,reason:'rug-depth'});
     if(scene==='director')try{context=D.context(data.current,data.recent)}catch{return json(400,{error:'The previous scene context is invalid. Reload the page.'})}
@@ -147,7 +149,7 @@ function makeServer(reader,endpoint='http://127.0.0.1:8767',options={}){
         let condition=slot.local;
         if(!condition){
          const {policy}=await read(slot.cue);
-         if(policy?.rules?.length===1&&!pumpkinSubjectMismatch(slot.text,policy)&&!exitReadbackIssue(slot.text,policy))condition=I.assistAtom(policy.rules[0]);
+         if(policy?.rules?.length===1&&!pumpkinSubjectMismatch(slot.text,policy)&&!exitReadbackIssue(slot.text,policy,checkTiming))condition=I.assistAtom(policy.rules[0]);
          if(!condition)return {unclear:true,reason:'assist-slot-'+(conditions.length+1)};
         }
         conditions.push(condition);
@@ -159,7 +161,7 @@ function makeServer(reader,endpoint='http://127.0.0.1:8767',options={}){
       if(scene==='director'&&D.validCommands(r?.commands))return {commands:r.commands};
       if(scene==='induction'&&I.validPolicy(r?.policy)){
        if(pumpkinSubjectMismatch(sceneryCue,r.policy))return {unclear:true,reason:'subject-mismatch'};
-       const reason=exitReadbackIssue(sceneryCue,r.policy);
+       const reason=exitReadbackIssue(sceneryCue,r.policy,checkTiming);
        if(reason)return {unclear:true,reason};
        return {policy:r.policy};
       }
@@ -169,8 +171,8 @@ function makeServer(reader,endpoint='http://127.0.0.1:8767',options={}){
      if(scene==='induction'&&!result.unclear){
       if(controller.signal.aborted||cases.get(player)?.id!==inductionCase.id)throw failure('STALE_CASE','This case changed while the cue was being read. Reload to continue.',409);
       if(!I.previousPumpkinRules(inductionCase)&&result.policy.rules.some(rule=>I.atoms(rule.when).some(atom=>atom.field==='largeAheadOfSmall')))return json(200,{unclear:true,reason:'pumpkin-relative-depth'});
-      const temporal=inductionCase.difficulty==='twisted',key=I.hypothesisKey(result.policy,temporal);
-      if(inductionCase.attempts.some(a=>I.validPolicy(a.policy)&&I.hypothesisKey(a.policy,temporal)===key))return json(200,{unclear:true,reason:'unchanged-rule'});
+      const temporal=I.judgesTiming(inductionCase),halfRugs=inductionCase.halfRugs,key=I.hypothesisKey(result.policy,temporal,halfRugs);
+      if(inductionCase.attempts.some(a=>I.validPolicy(a.policy)&&I.hypothesisKey(a.policy,temporal,halfRugs)===key))return json(200,{unclear:true,reason:'unchanged-rule'});
       I.testCase(inductionCase,result.policy,cue);inductionCase.until=Date.now()+21600000;
       cases.set(player,inductionCase);
       return json(200,{case:I.publicCase(inductionCase)});

@@ -368,16 +368,21 @@ function drawSetRug(p,s,view='dressed'){
  for(let i=0;i<22;i++){const u=.025+i*.045,a=at(u,1),aa=at(u,1.045),b=at(u,0),bb=at(u,-.045);p.line(a[0],a[1],aa[0],aa[1],i%2?'#c09b71':'#8e695a');p.line(b[0],b[1],bb[0],bb[1],'#9a795e')}
 }
 function drawInductionWeave(p,span,at,quad){
- // Each diamond and hem segment marks one board. A half panel has a short hem.
+ // The motif and the hem both count boards, including the last half board.
  for(let k=0;k<span;k++){
   const u0=k/span,u1=Math.min(1,(k+1)/span),pad=.04/span;
   if(k>0)quad(u0-pad/2,.24,u0+pad/2,.88,'#a37a70');
   quad(u0+pad,.78,u1-pad,.92,'#d6a679');
   quad(u0+pad,.82,u1-pad,.88,'#f2c991');
+  const dx=.24/span;
   if(k+1<=span){
-   const u=(k+.5)/span,dx=.24/span;
+   const u=(k+.5)/span;
    p.poly([at(u-dx,.5),at(u,.25),at(u+dx,.5),at(u,.75)],'#edbb86');
    p.poly([at(u-dx*.49,.5),at(u,.38),at(u+dx*.49,.5),at(u,.62)],'#67404a');
+  }else{
+   const edge=(k+.25)/span+dx/2;
+   p.poly([at(edge-dx,.5),at(edge,.25),at(edge,.75)],'#edbb86');
+   p.poly([at(edge-dx*.49,.5),at(edge,.38),at(edge,.62)],'#67404a');
   }
  }
 }

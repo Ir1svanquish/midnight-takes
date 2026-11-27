@@ -25,30 +25,68 @@ test('exit direction judges the side the actor leaves from, even when his openin
  assert.equal(I.fire(rule({field:'exitDirection',is:'left'}),t),null);
  assert.ok(!I.validPolicy(rule(true,'during')));assert.ok(!I.validPolicy({rules:[{when:true,phase:'after',delay:3}]}));
 });
-test('each difficulty can use the exit side instead of opening facing, and only Hard requires timing',()=>{
- const times=new Set(),sides=new Set(),phases=new Set(),directionCases=new Set();
+test('each difficulty can use the exit side and new rounds only score push or still',()=>{
+ const times=new Set(),sides=new Set(),directionCases=new Set(),layouts=new Set();
  for(const difficulty of ['first','standard','twisted'])for(let seed=1;seed<=35;seed++){
   const c=I.createCase(seed,difficulty),hard=difficulty==='twisted',atoms=I.atoms(c.target.rules[0].when);
   const exits=atoms.filter(a=>a.field==='exitDirection').length;
   assert.equal(atoms.some(a=>a.field==='actorFacing'),false);
   if(exits)directionCases.add(difficulty);
   assert.ok(hard?exits===1:exits<=1);
-  assert.equal(!!c.target.rules[0].phase,hard);
+  assert.equal(c.target.rules[0].phase,undefined);
+  assert.doesNotMatch(I.describe(c.target),/\band not\b/);
   assert.equal(atoms.length,difficulty==='first'?1:difficulty==='standard'?2:3);
-  for(const t of c.demos){assert.ok(t.departure);assert.equal(!!t.temporal,hard);times.add(D.inductionTimeline(t).exitAt);sides.add(t.departure.direction);}
-  if(hard){phases.add(c.target.rules[0].phase);assert.equal(new Set(c.demos.map(t=>t.departure.direction)).size,2);}
+  for(const t of c.demos){assert.ok(t.departure);assert.equal(!!t.temporal,false);times.add(D.inductionTimeline(t).exitAt);sides.add(t.departure.direction);}
+  if(hard){
+   assert.equal(new Set(c.demos.map(t=>t.departure.direction)).size,2);
+   layouts.add(c.assistLayout);
+   assert.equal(c.assistLayout==='flat',c.target.rules[0].when.all.length===3);
+  }
  }
  assert.deepEqual(directionCases,new Set(['first','standard','twisted']));
- assert.ok(times.size>30);assert.equal(sides.size,2);assert.deepEqual(phases,new Set(['before','after']));
+ assert.deepEqual(layouts,new Set(['left','right','flat']));
+ assert.ok(times.size>30);assert.equal(sides.size,2);
 });
-test('wrong timing and wrong exit side each get an honest unseen counterexample',()=>{
+test('Hard still rejects a wrong exit side, and a stated time does not affect a correct cue',()=>{
  for(let seed=1;seed<=15;seed++){
-  const c=I.createCase(seed,'twisted'),wrong=structuredClone(c.target);
-  wrong.rules[0].phase=wrong.rules[0].phase==='after'?'before':'after';
-  const a=I.testCase(c,wrong,'Same conditions, wrong timing');assert.ok(a.passed<5);
-  assert.ok(a.takes.some(t=>!t.ok&&t.pushAt!==null&&t.expectedAt!==null));
+  const c=I.createCase(seed,'twisted');
   const wrongSide=structuredClone(c.target),atom=I.atoms(wrongSide.rules[0].when).find(a=>a.field==='exitDirection');atom.is=atom.is==='left'?'right':'left';
   assert.ok(I.testCase(c,wrongSide,'Wrong exit').passed<5);
-  assert.equal(I.testCase(c,c.target,'Correct').passed,5);
+  const correct=structuredClone(c.target);correct.rules[0].phase='after';
+  const result=I.testCase(c,correct,'Correct conditions with an explicit push time');
+  assert.equal(result.passed,5);
+  assert.equal(result.policy.rules[0].phase,undefined);
+  assert.ok(result.takes.every(t=>!t.temporal&&t.expectedAt===t.pushAt));
+ }
+});
+test('saved Hard rounds with timing keep their interpretation and score',()=>{
+ const c=I.createCase(14,'twisted');
+ c.target.rules[0].phase='before';
+ c.demos=c.demos.map(t=>{const take={...t,temporal:true};return {...take,expectedAt:I.fire(c.target,take)}});
+ assert.equal(I.publicCase(c).timingMatters,true);
+ const late=structuredClone(c.target);late.rules[0].phase='after';
+ const result=I.testCase(c,late,'Push after leaving when the conditions match');
+ assert.ok(result.takes.some(t=>!t.ok&&t.expectedAt!==null&&t.pushAt!==null));
+ assert.equal(I.testCase(c,c.target,'Correct').passed,5);
+});
+test('Hard assist offers only strict rug limits but can still explain legacy negated thresholds',()=>{
+ const c=I.createCase(3,'twisted');
+ const choices=I.publicCase(c).assist.suggestions;
+ assert.ok(choices.includes('Rug spans less than 2 floorboards'));
+ assert.ok(choices.includes('Rug spans more than 2 floorboards'));
+ assert.ok(choices.every(text=>!/at (?:least|most)/.test(text)));
+ const answer={conditions:['Warm lighting','Rug spans at most 2 floorboards','Actor exits right'],operators:['and-not','and'],phase:'before'};
+ assert.equal(I.assistHypothesis(answer,'left'),null);
+ const legacy=I.assistHypothesis({
+  conditions:['Actor exits left','Light on the right','Rug spans less than 3 floorboards'],
+  operators:['and','and-not'],phase:'before'
+ },'right',true);
+ const policy=legacy.combine(legacy.slots.map(slot=>slot.local));
+ assert.equal(I.describe(policy),'Push before the actor leaves if actor exiting left and light on the right and the rug spans at least 3 floorboards. Otherwise, keep still.');
+ const [take]=I.scenarios(44,true);
+ take.departure.direction='left';take.set.light.x=.8;
+ for(const span of [2.5,3,3.5]){
+  take.set.rug.span=span;
+  assert.equal(I.fire(policy,take)!==null,span>=3);
  }
 });

@@ -61,3 +61,6 @@ body[data-game-mode="til"]:not(.stage-loaded) main{visibility:hidden}
 .paper .lesson-button{margin-top:8px;padding:5px 9px;border:1px solid #876f54;background:transparent;color:inherit;font-size:13px;text-align:left}
 .paper .lesson-button:not(:disabled):hover{background:#c6ab7b;color:#2c2030}
 .lesson-hint[hidden],.paper .lesson-button[hidden]{display:none}
+.replay-rule{padding:14px 16px;background:#302637;border-bottom:1px solid #554357}
+.replay-rule h2{margin:0 0 5px;color:#ebc586;font-size:18px;font-weight:400;outline-offset:4px}
+.replay-rule .rule-note-body{font-size:14px;color:#f4e6d3}
