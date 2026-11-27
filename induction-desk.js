@@ -39,10 +39,6 @@
   assistPair.setAttribute('role','group');
   assistPair.setAttribute('aria-label',layout==='right'?'Evaluate conditions 2 and 3 first':'Evaluate conditions 1 and 2 first');
  }
- function pairedOperator(value){
-  if(!value||state.assist.layout==='flat')return value;
-  return value==='and'?'or':'and';
- }
  function updateAssistSuggestions(){
   const conflicts=state.assist.conflicts??[];
   const selected=assistFields.map(field=>field.value.trim().replace(/\s+/g,' ').replace(/\.$/,'').toLowerCase());
@@ -76,20 +72,12 @@
    if(negative)negative.hidden=negative.disabled=!state.timingMatters;
    field.value=draft?.operators?.[index]??'';
   });
-  if(!state.timingMatters){
-   const [first,second]=assistOperators;
-   if(first.value&&second.value&&second.value!==pairedOperator(first.value)){first.value='';second.value='';}
-   else if(first.value)second.value=pairedOperator(first.value);
-   else if(second.value)first.value=pairedOperator(second.value);
-  }
   assistPhase.value=draft?.phase??'';
   useAssist=draft?.active===true;
   showAssistBrackets(assistOperators.map(field=>field.value));
   updateAssistSuggestions();
  }
- function saveAssist(event){
-  const operatorIndex=assistOperators.indexOf(event?.target);
-  if(!state.timingMatters&&operatorIndex!==-1)assistOperators[1-operatorIndex].value=pairedOperator(event.target.value);
+ function saveAssist(){
   const answer=assistAnswer();
   showAssistBrackets(answer.operators);
   updateAssistSuggestions();

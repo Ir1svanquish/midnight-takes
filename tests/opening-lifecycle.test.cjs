@@ -571,7 +571,7 @@ test('an existing active Medium round is not replaced by the new introduction',a
  assert.equal(a.el('lesson-title').textContent,'Watch. Guess. Revise.');
 });
 
-test('Rule assist pairs operators, keeps its brackets fixed and disables only conflicting suggestions',async()=>{
+test('Rule assist leaves operator choices independent, keeps brackets fixed and filters conflicting conditions',async()=>{
  for(const seed of [6,17]){
   const options={difficulty:'twisted',seed,played:true,started:true};
   const a=await mount(options),pair=a.el('assist-pair'),form=a.el('rule-assist');
@@ -580,10 +580,14 @@ test('Rule assist pairs operators, keeps its brackets fixed and disables only co
   const input=(field,value)=>{field.value=value;form.dispatchEvent({type:'input',target:field})};
   a.el('rule-assist-toggle').click();
   input(first,'and');
-  assert.equal(second.value,flat?'and':'or');
+  assert.equal(second.value,'');
+  const secondChoice=flat?'or':'and';
+  input(second,secondChoice);
+  assert.equal(first.value,'and');
+  input(first,'or');
+  assert.equal(second.value,secondChoice);
+  input(first,'and');
   assert.equal(pair.getAttribute('role'),flat?null:'group');
-  input(second,'and');
-  assert.equal(first.value,flat?'and':'or');
   const clause=a.el('assist-first');
   const option=text=>a.el('assist-options-second').children.find(item=>item.value===text);
   input(clause,'Warm lighting');
@@ -594,7 +598,8 @@ test('Rule assist pairs operators, keeps its brackets fixed and disables only co
   assert.equal(option('Rug spans less than 3 floorboards').disabled,true);
   assert.equal(option('Rug spans less than 4 floorboards').disabled,false);
   const restored=await mount({...options,local:a.saved});
-  assert.equal(restored.el('assist-operator-first').value,flat?'and':'or');
+  assert.equal(restored.el('assist-operator-first').value,'and');
+  assert.equal(restored.el('assist-operator-second').value,secondChoice);
   assert.equal(restored.el('assist-first').value,clause.value);
  }
 });

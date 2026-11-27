@@ -121,7 +121,6 @@ function makeServer(reader,endpoint='http://127.0.0.1:8767',options={}){
      }
      const last=inductionCase.attempts.at(-1);
      if(last&&last.number===data.attempt+1&&last.cue===data.cue)return json(200,{case:I.publicCase(inductionCase),replayed:true});
-     if(assisted&&!I.judgesTiming(inductionCase)&&!I.assistOperatorsFit(inductionCase.assistLayout??'left',data.assist.operators))return json(400,{error:'Use matching operators without brackets or different operators with brackets.'});
      if(!Number.isInteger(data.attempt)||data.attempt!==inductionCase.attempts.length)return json(409,{error:'A newer test is ready. Reload to continue.'});
      if(inductionCase.solved||I.publicCase(inductionCase).exhausted)return json(409,{error:'This round is complete. Start a new round.'});
      if(!useAssist&&last?.cue.trim()===data.cue.trim())return json(400,{error:'Revise your rule before testing five new takes.'});

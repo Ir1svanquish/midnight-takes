@@ -571,7 +571,6 @@
   assistConflictsByRugs.set(key,conflicts);
   return conflicts;
  }
- function assistOperatorsFit(layout,operators){return (layout==='flat')===(operators[0]===operators[1])}
  const assistOperators={'and':'and','or':'or','and-not':'and not'};
  const assistJoin=(operator,a,b)=>operator==='or'?or(a,b):and(a,operator==='and-not'?not(b):b);
  function assistAtom(rule){
@@ -610,6 +609,6 @@
   const assist=c.difficulty==='twisted'?{layout:c.assistLayout??'left',suggestions:c.halfRugs?assistSuggestions:legacyAssistSuggestions,...(timed?{}:{conflicts:assistConflicts(c.halfRugs)})}:undefined;
   return {id:c.id,difficulty:c.difficulty,demos:c.demos,attempts:c.attempts.map(({policy,...a})=>a),solved:c.solved,exhausted,limit,rank,...(previousPumpkinRules(c)?{previousPumpkinRules:true}:{}),...(timed?{timingMatters:true}:{}),...(assist?{assist}:{}),...(c.tutorial?{tutorial:true}:{}),...(reveal?{answer:describe(c.target),answerNote:answerNote(c.target.rules[0])}:{})};
  }
- const api={validPolicy,hypothesisKey,fire,matches,judgesTiming,fingerprint,createCase,createTutorialCase,testCase,publicCase,previousPumpkinRules,describe,assistAtom,assistHypothesis,assistOperatorsFit,assistConflict,scenarios,facts,atoms,sceneClear,pushTime,needsComparison,simpleColorPolicy,simpleExitPolicy,simplePumpkinOrderPolicy,normalizeLightCue,normalizeSceneryCue};
+ const api={validPolicy,hypothesisKey,fire,matches,judgesTiming,fingerprint,createCase,createTutorialCase,testCase,publicCase,previousPumpkinRules,describe,assistAtom,assistHypothesis,assistConflict,scenarios,facts,atoms,sceneClear,pushTime,needsComparison,simpleColorPolicy,simpleExitPolicy,simplePumpkinOrderPolicy,normalizeLightCue,normalizeSceneryCue};
  if(typeof module!=='undefined')module.exports=api;root.MidnightInduction=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

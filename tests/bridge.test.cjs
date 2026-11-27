@@ -208,9 +208,6 @@ test('Hard assist applies left, right and flat layouts without a model call for 
   const data={scene:'induction',assist:{conditions,operators,layout},caseId:c.id,attempt:0};
   const stale=await f.post(player,{...data,assist:{...data.assist,layout:layout==='right'?'left':'right'}});
   assert.equal(stale.status,409);
-  const wrongPair=layout==='flat'?['and','or']:['and','and'];
-  const wrong=await f.post(player,{...data,assist:{...data.assist,operators:wrongPair}});
-  assert.equal(wrong.status,400);
   const reply=await f.post(player,data);
   assert.equal(reply.status,200);
   assert.equal(reply.body.case.attempts[0].passed,5);
@@ -228,6 +225,28 @@ test('Hard assist applies left, right and flat layouts without a model call for 
   assert.equal((await f.request('GET','/api/til',player)).body.case.assist.layout,layout);
  }
  assert.equal(seen.length,0);
+});
+test('Hard assist tests operator guesses even when their pattern differs from the hidden rule',async t=>{
+ const I=require('../induction.js'),stored=new Map();
+ const f=await fixture(t,async()=>{throw Error('Unexpected model call')},{caseStore:stored});
+ const conditions=['Warm lighting','Rug spans more than 3 floorboards','Actor exits left'];
+ for(const [seed,operators,shouldPush] of [
+  [6,['and','or'],(warm,long,left)=>(warm&&long)||left],
+  [3,['and','and'],(warm,long,left)=>warm&&long&&left],
+  [4,['or','or'],(warm,long,left)=>warm||long||left]
+ ]){
+  const player=await f.session(),id=player.split('=')[1].split('.')[0],round=I.createCase(seed,'twisted');
+  round.id='operator-guess-'+seed;round.until=Date.now()+60000;stored.set(id,round);
+  const reply=await f.post(player,{scene:'induction',assist:{conditions,operators,layout:round.assistLayout},caseId:round.id,attempt:0});
+  assert.equal(reply.status,200);
+  assert.equal(reply.body.case.attempts.length,1);
+  const [attempt]=reply.body.case.attempts;
+  assert.equal(attempt.takes.length,5);
+  for(const take of attempt.takes){
+   const f=I.facts(take);
+   assert.equal(take.pushAt!==null,shouldPush(f.lightTemperature==='warm',f.rugLength>3,f.exitDirection==='left'));
+  }
+ }
 });
 test('Hard assist rejects real conflicts for free and accepts a compatible 3.5-board band',async t=>{
  const I=require('../induction.js'),stored=new Map();let reads=0;
