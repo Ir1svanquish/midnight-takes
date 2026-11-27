@@ -71,6 +71,23 @@ test('the opening programme focuses its title instead of choosing a game button'
  }
 });
 
+test('the opening always shows a note or difficulty controls beside Start game',async()=>{
+ const visibleControls=a=>['prep-level-controls','prep-til-note','prep-bts-note'].filter(id=>!a.el(id).hidden);
+ const bts=await mount({mode:'bts',desk:false});
+ assert.deepEqual(visibleControls(bts),['prep-bts-note']);
+ bts.el('select-til').click();
+ assert.deepEqual(visibleControls(bts),['prep-til-note']);
+ bts.el('select-bts').click();
+ assert.deepEqual(visibleControls(bts),['prep-bts-note']);
+
+ const til=await mount();
+ assert.deepEqual(visibleControls(til),['prep-level-controls']);
+ til.el('select-bts').click();
+ assert.deepEqual(visibleControls(til),['prep-bts-note']);
+ til.el('select-til').click();
+ assert.deepEqual(visibleControls(til),['prep-level-controls']);
+});
+
 test('an arrival into a staged but unplayed round still waits for Play to reveal demonstrations',async()=>{
  const a=await mount({arrival:true,staged:true,started:true});a.timers();
  assert.equal(a.el('preparation').open,false);assert.equal(a.el('main').inert,false);
@@ -314,6 +331,41 @@ test('assembly advances its visual clock while the demonstration stays at zero',
  assert.ok(entering.at(-1).effects.entranceTime>entering.at(-2).effects.entranceTime);
  assert.ok(entering.at(-1).effects.entrance.actor>entering.at(-2).effects.entrance.actor);
  assert.equal(a.el('clock').textContent,'0.0s');assert.equal(a.el('demo-panel').hidden,true);
+});
+
+test('stage assembly plays a quiet impact once as each floor prop first touches down',async()=>{
+ const a=await mount(),{sources}=recordAudio(a);
+ a.el('start-game').click();a.timers();a.frame(1000);
+ const count=sources.length;
+ a.frame(1671);
+ assert.equal(sources.length,count,'the chandelier settles overhead');
+ for(const [index,impact] of [1950,2300,2650,2950,3250].entries()){
+  a.frame(impact-1);
+  assert.equal(sources.length,count+index);
+  a.frame(impact+1);a.frame(impact+20);a.frame(impact+200);
+  assert.equal(sources.length,count+index+1,'the bounce is silent');
+ }
+ const {samples,loop}=sources.at(-1);
+ assert.equal(loop,false);
+ assert.ok(samples.length<48000*.12);
+ assert.ok(samples.some(value=>Math.abs(value)>.008));
+ assert.ok(samples.every(value=>Math.abs(value)<.05));
+});
+
+test('stage assembly keeps stale, muted and reduced-motion landings silent',async()=>{
+ const a=await mount(),{sources}=recordAudio(a);
+ const sound=a.el('.prep-mode-row').children[0];
+ a.el('start-game').click();a.timers();a.frame(1000);a.frame(2210);
+ const count=sources.length;
+ assert.equal(count,2,'a skipped rug landing is not played late');
+ sound.click();a.frame(2301);sound.click();a.frame(2350);
+ assert.equal(sources.length,count,'unmuting does not replay the chair landing');
+ a.frame(2651);
+ assert.equal(sources.length,count+1);
+
+ const still=await mount({reduced:true}),record=recordAudio(still);
+ still.el('start-game').click();still.timers();still.frame(1000);
+ assert.equal(record.sources.length,2,'reduced motion only plays the existing slate and score');
 });
 
 test('reduced motion settles assembly at zero and still requires the first Play',async()=>{

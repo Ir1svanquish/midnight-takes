@@ -135,7 +135,7 @@ body#stage-entry:target::after{right:0;transform:scaleX(-1)}
 #prep-level-note{min-height:1.5em}
 .prep-opening-row #prep-replay-tutorial{margin-top:6px;padding:3px 0;min-height:28px;border:0;background:transparent;color:#f0ce96;font-size:13px;text-decoration:underline;text-underline-offset:3px}
 .prep-opening-row #prep-replay-tutorial[hidden]{display:none}
-#prep-bts-note{font-size:14px;color:#efd5b3;margin:0}
+.prep-opening-row .prep-mode-note{font-size:14px;color:#efd5b3;margin:0}
 #prep-status:empty{display:none}
 #prep-status{font-size:13px;color:#ffd39a;margin:10px 0}
 .prep-synopsis{max-width:75ch;margin:17px auto 0}

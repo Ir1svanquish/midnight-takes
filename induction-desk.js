@@ -307,9 +307,11 @@
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,end=MidnightOpening.openingLength(entranceSettings());building=true;buildTime=0;awaitingPlay=false;at=0;stop();page.classList.remove('awaiting-first-play');page.classList.add('building-stage');page.dataset.buildBeat='0';page.inert=true;if(header)header.inert=true;controls();draw();
   const trackSteps=globalThis.MidnightAudio?.footsteps?.();
   let began=null;const tick=now=>{
+   const previousTime=buildTime;
    began??=now;buildTime=reduced?end:Math.min(end,(now-began)/1000);
    page.dataset.buildBeat=buildTime>=end-.4?'3':buildTime>=end-.9?'2':buildTime>=end-1.6?'1':'0';
    const footfall=draw();trackSteps?.(footfall);
+   if(!reduced&&MidnightOpening.floorPropLanded(previousTime,buildTime))globalThis.MidnightAudio?.play('propLanding');
    if(buildTime<end){buildRaf=requestAnimationFrame(tick);return}
    building=false;buildTime=null;staged=true;try{sessionStorage.setItem('midnight.til.staged',state.id)}catch{}awaitingPlay=true;page.inert=false;if(header)header.inert=false;page.classList.remove('building-stage');page.classList.add('awaiting-first-play');$('demo-panel').hidden=true;caption();controls();draw();$('play').focus({preventScroll:true});
   };buildRaf=requestAnimationFrame(tick);
