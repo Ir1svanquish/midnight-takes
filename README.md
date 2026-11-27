@@ -1,6 +1,9 @@
-# Midnight Takes
+<h1 align="center">
+  <img src="assets/midnight-takes-logo.webp" width="543" alt="Midnight Takes">
+</h1>
 
-[Play Midnight Takes](https://midnight-takes.pages.dev/) in your browser. No account needed.
+<p align="center"><strong>A chair moves. A haunting begins.</strong></p>
+<p align="center"><a href="https://midnight-takes.pages.dev/">Play Midnight Takes</a> · No account needed</p>
 
 The director has vanished, the pumpkin actor is still on the clock, and someone has to make that chair move. At Ghostlight Pictures, that someone is a ghost with very particular ideas about when to give the cast a scare.
 
@@ -10,13 +13,13 @@ Midnight Takes is a puzzle game set on a haunted pixel-art soundstage. One game 
 
 Watch three rehearsal takes. In one, the chair slides across the floor. In another, it stays put. Did the light change? Was the rug longer? Did the actor leave through a different wing?
 
-Write your rule in English and try it on five unseen scenes. When a take goes wrong, replay your version and the example to see what your cue missed. You have six guesses to match all five in one go. The first round walks you through an Easy case. Solve a case sooner to earn more stars.
+Write your rule in English and try it on five unseen scenes. When a take goes wrong, replay your version and the example to see what your cue missed. You have **six guesses** to match all five in one go. The first round walks you through an Easy case. Solve a case sooner to earn more stars.
 
 ## Behind the Scene
 
 You have the reference shot. The ghost has your words. Get the working set as close as you can by directing the actor, chair, pumpkins, rug, and lighting.
 
-“Slide the chair a little left” might get it close enough. You can make up to ten edits, and every applied direction costs points. Longer cues and later edits cost more. When the chair is almost in the right spot, is another adjustment worth it? Call **That's a wrap** whenever you're happy with the shot. The next round gives you a fresh pair of sets.
+“Slide the chair a little left” might get it close enough. You can make up to **ten edits**, and every applied direction costs points. Longer cues and later edits cost more. When the chair is almost in the right spot, is another adjustment worth it? Call **That's a wrap** whenever you're happy with the shot. The next round gives you a fresh pair of sets.
 
 ## How the ghost works
 
