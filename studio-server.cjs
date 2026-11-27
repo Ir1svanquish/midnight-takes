@@ -168,6 +168,7 @@ function makeServer(reader,endpoint='http://127.0.0.1:8767',options={}){
      },controller.signal);
      if(scene==='induction'&&!result.unclear){
       if(controller.signal.aborted||cases.get(player)?.id!==inductionCase.id)throw failure('STALE_CASE','This case changed while the cue was being read. Reload to continue.',409);
+      if(!I.previousPumpkinRules(inductionCase)&&result.policy.rules.some(rule=>I.atoms(rule.when).some(atom=>atom.field==='largeAheadOfSmall')))return json(200,{unclear:true,reason:'pumpkin-relative-depth'});
       const temporal=inductionCase.difficulty==='twisted',key=I.hypothesisKey(result.policy,temporal);
       if(inductionCase.attempts.some(a=>I.validPolicy(a.policy)&&I.hypothesisKey(a.policy,temporal)===key))return json(200,{unclear:true,reason:'unchanged-rule'});
       I.testCase(inductionCase,result.policy,cue);inductionCase.until=Date.now()+21600000;

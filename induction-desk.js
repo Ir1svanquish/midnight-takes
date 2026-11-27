@@ -162,6 +162,7 @@
   if(!ready||pending||canceling||building||preparing||prep.open||$('screening-record')?.open||!(state?.solved||state?.exhausted)||auto&&shownResult===state.id)return;
   stop();
   const credits=[['Difficulty',labels[state.difficulty].split(' · ').at(-1)],['Guesses used',state.attempts.length+' / '+state.limit]];
+  if(state.previousPumpkinRules)credits.push(['Rule set','Previous pumpkin rules']);
   if(state.rank)credits.push([state.rank.label,state.rank.stars+' / '+state.limit+' stars']);
   shownResult=state.id;
   results.show({
@@ -281,7 +282,7 @@
   saveResult(next);
   document.body.classList.add('stage-loaded');const changed=state?.id!==next.id;state=next;if(changed){$('demo-panel').classList.remove('reels-enter');watched.clear();lastSaved='';awaitingPlay=false;roundRevealed=played(state.id)||state.attempts.length>0;staged=roundRevealed||savedBeat('staged',state.id);$('demo-panel').hidden=!roundRevealed;page.classList.remove('awaiting-first-play','building-stage');preparing=!inPlace&&(arriving||!state.attempts.length&&!state.solved&&!state.exhausted&&!staged);$('difficulty').value=state.difficulty}
   if(changed)restoreAssist();
-  $('case-level').textContent=state.tutorial?'Tutorial · Easy':labels[state.difficulty];$('exit-help').hidden=state.difficulty!=='twisted';prepareRound();
+  $('case-level').textContent=state.tutorial?'Tutorial · Easy':labels[state.difficulty]+(state.previousPumpkinRules?' · Previous rules':'');$('exit-help').hidden=state.difficulty!=='twisted';prepareRound();
   const latest=state.attempts.at(-1),finished=state.solved||state.exhausted;showBatch(latest);renderHistory();$('batch-result').hidden=!latest;
   $('guess-budget').textContent=state.attempts.length+' / '+state.limit+' guesses';$('guess-marks').replaceChildren();for(let n=0;n<state.limit;n++){const mark=document.createElement('span'),a=state.attempts[n];mark.className='guess-mark'+(a?(a.passed===5?' won':' used'):'');if(a){mark.tabIndex=0;mark.setAttribute('role','img');mark.setAttribute('aria-label','Guess '+(n+1)+': '+a.passed+'/5 matched');mark.dataset.result=a.passed+'/5'}else mark.setAttribute('aria-hidden','true');$('guess-marks').append(mark)}
   if(latest){$('result-count').textContent=latest.passed+' / 5';$('result-detail').textContent='new takes matched · demos '+latest.trainingPassed+'/3';say(latest.readback)}else say('');
@@ -315,6 +316,7 @@
  }
  const unclearReplies={
   'subject-mismatch':'I mixed up which pumpkin you meant. Please retry. No test used.',
+  'pumpkin-relative-depth':'Use the front or back of the stage for one floor pumpkin, or compare two pumpkins left to right. No test used.',
   'exit-omitted':'I missed the exit direction in your cue. Please retry. No test used.',
   'exit-timing':'I missed when to push in relation to the actor’s exit. Please retry. No test used.',
   'unchanged-rule':'I read the same rule as a previous guess. Revise the rule to try again. No test used.',

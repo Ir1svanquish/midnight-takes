@@ -47,7 +47,10 @@ body[data-game-mode="til"]:not(.stage-loaded) main{visibility:hidden}
 #assist-conditions{display:grid;gap:6px;min-width:0}
 #assist-order{color:var(--muted);font-size:12px;line-height:1.4}
 #rule-assist :is(select,input){width:100%;min-width:0;min-height:33px;padding:5px 7px;border:1px solid #665260;background:var(--ground);color:var(--ink);font:inherit;font-size:14px}
-.assist-pair{display:grid;gap:5px;border-inline:2px solid #775e5e;border-radius:9px;padding:5px 9px}
+.assist-pair{position:relative;display:grid;gap:5px;padding:6px 12px}
+.assist-pair::before,.assist-pair::after{content:"";position:absolute;inset-block:0;width:12px;border-radius:10px;pointer-events:none;filter:drop-shadow(0 0 3px #faaa5b) drop-shadow(0 0 5px #e7844e88)}
+.assist-pair::before{inset-inline-start:0;border-inline-start:3px solid #ffdc88}
+.assist-pair::after{inset-inline-end:0;border-inline-end:3px solid #ffdc88}
 #rule-assist .assist-link{justify-self:center;width:auto;color:#efd198;font-size:13px}
 .assist-timing{display:grid;gap:5px;margin-top:5px}
 .assist-timing label{font-size:13px;color:var(--muted)}

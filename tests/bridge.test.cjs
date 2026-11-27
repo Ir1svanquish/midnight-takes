@@ -124,6 +124,29 @@ test('readback keeps floor pumpkin order distinct from opening depth and exit ti
  assert.equal(combined.status,200);assert.equal(calls,1);
  assert.match(combined.body.case.attempts[1].readback,/Push after .*small floor pumpkin at the front.*large floor pumpkin is right of the small floor pumpkin.*actor exiting left/);
 });
+test('saved rounds keep their original pumpkin rule, and new rounds reject relative depth for free',async t=>{
+ const I=require('../induction.js'),stored=Object.assign(new Map(),{prune(){}});
+ const policy={rules:[{when:{all:[{field:'largeAheadOfSmall',is:false},{field:'rugLength',op:'lt',value:4}]}}]};
+ const cue='Push if the large floor pumpkin is behind the small one and the rug spans less than four floorboards.';
+ const f=await fixture(t,async()=>({policy}),{caseStore:stored}),player=await f.session();
+ const playerId=player.split('=')[1].split('.')[0],old=I.createCase(12,'standard');
+ delete old.shuffledPumpkins;delete old.openingStyle;
+ old.id='previous-pumpkin-rules';old.until=Date.now()+60000;old.target=policy;
+ old.demos=I.scenarios(12,false,'fixed').slice(0,3).map(t=>({...t,expectedAt:I.fire(policy,t)}));
+ old.used=new Set(old.demos.map(I.fingerprint));stored.set(playerId,old);
+ const submit=(c,attempt=0)=>f.post(player,{scene:'induction',cue,caseId:c.id,attempt});
+ const finished=(await submit(old)).body.case;
+ assert.equal(finished.solved,true);
+ assert.equal(finished.previousPumpkinRules,true);
+ assert.match(finished.answer,/large floor pumpkin behind the small one/);
+ const opened=await f.request('POST','/api/til/new',player,{difficulty:'standard'});
+ assert.equal(opened.status,200);
+ const next=opened.body.case;
+ assert.notEqual(next.id,old.id);
+ assert.ok(!next.previousPumpkinRules);
+ assert.deepEqual((await submit(next)).body,{unclear:true,reason:'pumpkin-relative-depth'});
+ assert.equal((await f.request('GET','/api/til',player)).body.case.attempts.length,0);
+});
 test('difficulty can change before guessing but a started round cannot be replaced before completion',async t=>{
  const {f,player,c}=await wrongTimingRound(t);
  assert.equal(c.difficulty,'twisted');
