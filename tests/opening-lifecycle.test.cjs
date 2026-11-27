@@ -331,7 +331,8 @@ test('the score starts once on opening, stays quiet, and shares mute with stage 
  const samples=music[0].samples;
  let peak=0,energy=0;
  for(const sample of samples){peak=Math.max(peak,Math.abs(sample));energy+=sample*sample}
- assert.ok(peak<.08&&Math.sqrt(energy/samples.length)>.004);
+ const rms=Math.sqrt(energy/samples.length);
+ assert.ok(peak<.035&&rms>.0035&&rms<.007,'the music sits behind the stage effects');
  const edgeRms=part=>Math.sqrt(part.reduce((sum,sample)=>sum+sample*sample,0)/part.length);
  assert.ok(edgeRms(samples.slice(0,192))>.003,'the release carries into the next phrase');
  assert.ok(edgeRms(samples.slice(-192))>.003,'the pickup remains audible through the loop boundary');

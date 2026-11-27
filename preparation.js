@@ -132,25 +132,25 @@
    }
  }
  function addMusicBoxNote(samples,rate,start,midi,volume){
-   const offset=Math.round(start*rate),length=1.18;
+   const offset=Math.round(start*rate),length=1.42;
    const count=Math.min(Math.round(length*rate),samples.length-offset);
    const step=2*Math.PI*440*2**((midi-69)/12)/rate;
    const {sin,exp,min}=Math;
    for(let i=0;i<count;i++){
      const time=i/rate,phase=step*i;
-     const edge=min(1,time/.017,(length-time)/.14);
-     const body=sin(phase)+.12*sin(phase*.996)+.16*sin(phase*2.006);
-     const strike=.16*sin(phase*3.97)*exp(-time/.061);
-     samples[offset+i]+=volume*edge*(body*exp(-time/.26)+strike);
+     const edge=min(1,time/.041,(length-time)/.18);
+     const body=sin(phase)+.12*sin(phase*.996)+.10*sin(phase*2.006);
+     const strike=.052*sin(phase*3.97)*exp(-time/.05);
+     samples[offset+i]+=volume*edge*(body*exp(-time/.33)+strike);
    }
  }
  function makeScore(ctx){
-   const rate=16000,beat=60/116,bar=4*beat;
+   const rate=16000,secondsPerSlot=1.05,phrase=16*secondsPerSlot;
    const harmony=[
      [40,52,56,59],[42,54,58,61],[44,51,59,63],[37,53,56,59],
      [37,52,56,59],[39,55,58,61],[44,51,59,63],[44,51,56,59]
    ];
-   // Each pair gives the sixteenth-note position and MIDI pitch.
+   // Keep the phrase's relative note positions and pitches on a slower grid.
    const melody=[
      [[0,75],[2,63],[4,68],[6,71],[9,68],[12,63]],
      [[0,73],[1,63],[4,73],[6,70],[8,63],[11,70],[14,73]],
@@ -161,21 +161,19 @@
      [[0,75],[4,68],[6,71],[9,63],[13,68]],
      [[0,71],[4,72],[9,68],[12,71],[14,73]]
    ];
-   const frames=Math.round(rate*bar*harmony.length);
+   const frames=Math.round(rate*phrase*harmony.length);
    const buffer=ctx.createBuffer(1,frames,rate),samples=buffer.getChannelData(0);
-   const voices=new Float32Array(frames+Math.ceil(rate*1.45));
+   const voices=new Float32Array(frames+rate);
    harmony.forEach(([root,...chord],index)=>{
-     const start=index*bar;
-     chord.forEach((note,n)=>addNote(voices,rate,start+.02*n,bar+.27,note,[.007,.005,.004][n],.36,2.4));
-     addNote(voices,rate,start,1.55*beat,root,.021,.028,.32);
-     addNote(voices,rate,start+2*beat,1.05*beat,root+12,.010,.030,.22);
-     for(const [sixteenth,note] of melody[index]){
-       const time=start+sixteenth*beat/4,volume=sixteenth===0?.027:.022;
+     const start=index*phrase;
+     addNote(voices,rate,start,phrase+.92,root,.0078,.85,phrase*2.7);
+     chord.forEach((note,n)=>addNote(voices,rate,start+.32*n,6.2,note,[.0024,.0018,.0011][n],.95,2.8));
+     for(const [slot,note] of melody[index]){
+       const time=start+slot*secondsPerSlot,volume=slot===0?.014:.011;
        addMusicBoxNote(voices,rate,time,note,volume);
-       addMusicBoxNote(voices,rate,time+.18,note,volume*.12);
      }
    });
-   // Carry releases and room reflections across the seam of the one-phrase loop.
+   // Let the soft bass release run through the gap before the loop restarts.
    samples.set(voices.subarray(0,frames));
    for(let i=frames;i<voices.length;i++)samples[i-frames]+=voices[i];
    return buffer;
