@@ -47,6 +47,29 @@ test('medium floor pumpkin conditions preserve identity independently of large a
  assert.equal(I.fire(p,t),null);
  assert.match(I.describe(p),/medium floor pumpkin at the back/);
 });
+test('each floor pumpkin pair can change its left-right order independently of depth',()=>{
+ const scenes=I.scenarios(12);
+ for(const [field,a,b] of [['largeVsMedium','largePumpkin','mediumPumpkin'],['largeVsSmall','largePumpkin','smallPumpkin'],['mediumVsSmall','mediumPumpkin','smallPumpkin']]){
+  assert.deepEqual(new Set(scenes.map(t=>I.facts(t)[field])),new Set(['left','right']));
+  const t=structuredClone(scenes[0]),p=policy(eq(field,'left'));
+  assert.ok(I.validPolicy(p));
+  Object.assign(t.set[a],{x:.1,y:.9});Object.assign(t.set[b],{x:.8,y:.1});
+  assert.equal(I.fire(p,t),I.pushTime);
+  Object.assign(t.set[a],{x:.8});Object.assign(t.set[b],{x:.1});
+  assert.equal(I.fire(p,t),null);
+ }
+ assert.match(I.describe(policy(eq('mediumVsSmall','right'))),/medium floor pumpkin is right of the small floor pumpkin/);
+});
+test('a saved round with the previous pumpkin order can still be completed',()=>{
+ const c=I.createCase(12,'first');
+ delete c.shuffledPumpkins;
+ c.target=policy(eq('largeAheadOfSmall',true));
+ c.demos=I.scenarios(12,false,false).slice(0,3).map(t=>({...t,expectedAt:I.fire(c.target,t)}));
+ c.used=new Set(c.demos.map(I.fingerprint));
+ const attempt=I.testCase(c,c.target,'The big floor pumpkin is closer than the small one.');
+ assert.equal(attempt.passed,5);
+ for(const take of attempt.takes)assert.equal(I.facts(take).largeVsSmall,'left');
+});
 test('warm light AND rug longer than two floorboards judges the original visible set',()=>{
  const t=I.scenarios(12)[0],s=structuredClone(t.set);
  s.light.color='#ffb04e';s.rug.span=2.6;
@@ -94,12 +117,19 @@ test('fitting demos alone fails fresh tests; the target passes five new sets',()
  }
 });
 test('difficulty combines distinct conditions and every generated atom can be true or false',()=>{
+ const pumpkinFields=new Set(['largePumpkinDepth','mediumPumpkinDepth','smallPumpkinDepth','largeVsMedium','largeVsSmall','mediumVsSmall']);
+ const included=new Set();
  for(const difficulty of ['first','standard','twisted'])for(let seed=1;seed<=30;seed++){
   const c=I.createCase(seed,difficulty),atoms=I.atoms(c.target.rules[0].when);
   assert.equal(atoms.length,difficulty==='first'?1:difficulty==='standard'?2:3);
   assert.equal(new Set(atoms.map(a=>a.field)).size,atoms.length);
+  assert.ok(atoms.every(a=>a.field!=='largeAheadOfSmall'),'new rounds compare horizontal order');
+  assert.ok(atoms.filter(a=>a.field.endsWith('PumpkinDepth')).length<=1);
+  assert.ok(atoms.filter(a=>a.field.includes('Vs')).length<=1);
+  for(const a of atoms)if(pumpkinFields.has(a.field))included.add(a.field);
   for(const atom of atoms){assert.ok(c.pool.some(t=>I.fire(policy(atom),t)!==null));assert.ok(c.pool.some(t=>I.fire(policy(atom),t)===null));}
  }
+ assert.deepEqual(included,pumpkinFields);
 });
 test('public cases hide policy and never-push faces multiple positive scenes',()=>{
  const c=I.createCase(71,'twisted'),a=I.testCase(c,{rules:[]},'Never push.');

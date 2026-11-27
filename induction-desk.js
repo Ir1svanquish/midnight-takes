@@ -176,18 +176,18 @@
   raf=requestAnimationFrame(tick);draw();
  }
  const when=(x,t)=>x===null?'keeps still':'pushes the chair'+(t?.temporal?' '+MidnightDirector.inductionPhase(t,x)+' the actor leaves':'');
- function actionBadge(pushAt,actor='Example ghost',t=null){
+ function actionBadge(pushAt,actor='Example ghost'){
   const pushed=Number.isFinite(pushAt),badge=document.createElement('span'),svgNS='http://www.w3.org/2000/svg',icon=document.createElementNS(svgNS,'svg'),label=document.createElement('span');
-  badge.className='take-action '+(pushed?'push':'still');badge.setAttribute('role','img');badge.setAttribute('aria-label',actor+' '+when(pushAt,t));badge.title=badge.getAttribute('aria-label');
+  badge.className='take-action '+(pushed?'push':'still');badge.setAttribute('role','img');badge.setAttribute('aria-label',actor+' '+when(pushAt));badge.title=badge.getAttribute('aria-label');
   icon.setAttribute('viewBox','0 0 24 20');icon.setAttribute('shape-rendering','crispEdges');icon.setAttribute('aria-hidden','true');
   for(const [fill,d] of [['#e9d6ac','M2 2h3v8h7v3h-1v5H9v-5H5v5H3v-5H2z'],[pushed?'#a7dcc5':'#d9bb87',pushed?'M18 5h1v1h1v1h1v1h1v1h1v1h-1v1h-1v1h-1v1h-1v1h-1v-3h-4V8h4z':'M16 5h2v10h-2zM20 5h2v10h-2z']]){const shape=document.createElementNS(svgNS,'path');shape.setAttribute('fill',fill);shape.setAttribute('d',d);icon.append(shape)}
-  label.textContent=pushed?'Push'+(t?.temporal?' · '+MidnightDirector.inductionPhase(t,pushAt):''):'Still';badge.append(icon,label);return badge;
+  label.textContent=pushed?'Push':'Still';badge.append(icon,label);return badge;
  }
  function caption(){
   const t=take();if(!t)return;$('compare-actions').hidden=awaitingPlay||group==='demo';if(awaitingPlay){$('film-title').textContent='The stage is yours';$('film-role').textContent='Ready';$('take-outcome').replaceChildren();$('film-caption').textContent='Press Play to begin the round.';$('film-caption').classList.remove('miss');return}
   $('film-title').textContent=(group==='demo'?'Demonstration ':'Test '+batch.number+' · take ')+String(index+1).padStart(2,'0');
   $('film-role').textContent=example?'Example ghost':'Your cue';
-  $('take-outcome').replaceChildren(actionBadge(t.pushAt,example?'Example ghost':'Your cue',t));
+  $('take-outcome').replaceChildren(actionBadge(t.pushAt,example?'Example ghost':'Your cue'));
   $('compare-actions').hidden=group==='demo';$('your-action').setAttribute('aria-pressed',String(!example));$('example-action').setAttribute('aria-pressed',String(example));
   const matched=group==='demo'||batch.takes[index].ok;
   const timingMiss=!matched&&Number.isFinite(t.expectedAt)&&Number.isFinite(batch?.takes[index].pushAt);
@@ -217,7 +217,7 @@
    const visual={...t,pushAt:kind==='demo'?t.expectedAt:t.pushAt,ok:kind==='demo'?true:t.ok};Stage.draw(cv,'studio',visual,0,true);
    const row=document.createElement('span');row.className='film-label';const name=document.createElement('span');name.textContent=(kind==='demo'?'Example ':'Take ')+String(i+1).padStart(2,'0');if(t.comparison){b.classList.add('comparison-card');b.title='Compare the opening sets: one detail changes.';name.textContent+=' · Compare'}
    const result=document.createElement('em');result.className=kind==='demo'?(watched.has(i)?'':'unwatched'):t.ok?'good':'bad';result.textContent=kind==='demo'?(watched.has(i)?'Watched':'▶ Watch'):t.ok?'✓ Match':'× Miss';
-   const frame=document.createElement('span');frame.className='film-frame';frame.append(cv,actionBadge(t.expectedAt,'Example ghost',t));b.setAttribute('aria-description','Example ghost '+when(t.expectedAt,t)+'.');
+   const frame=document.createElement('span');frame.className='film-frame';frame.append(cv,actionBadge(t.expectedAt));b.setAttribute('aria-description','Example ghost '+when(t.expectedAt)+'.');
    row.append(name,result);b.append(frame,row);b.onclick=()=>{if(kind==='demo')openExample(i);select(kind,i);screen.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})};container.append(b);
   });
  }

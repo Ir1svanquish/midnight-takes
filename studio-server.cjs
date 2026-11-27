@@ -16,7 +16,7 @@ function pumpkinSubjectMismatch(cue,policy){
  const mentioned=Object.keys(groups).filter(k=>groups[k].test(cue));
  if(mentioned.length!==1||!new RegExp(groups[mentioned[0]].source+'(?:\\s+(?:floor|decorative|decoration)){0,2}\\s+pumpkins?\\b','i').test(cue))return false;
  const allowed=mentioned[0]+'PumpkinDepth';
- return policy.rules.some(r=>I.atoms(r.when).some(a=>/^(large|medium|small)PumpkinDepth$/.test(a.field)&&a.field!==allowed||a.field==='largeAheadOfSmall'));
+ return policy.rules.some(r=>I.atoms(r.when).some(a=>/^(large|medium|small)PumpkinDepth$/.test(a.field)&&a.field!==allowed||a.field==='largeAheadOfSmall'||a.field.includes('Vs')));
 }
 function exitReadbackIssue(cue,policy){
  const directionalExit=/\b(?:(after|once|before|as|while)\s+(?:the\s+)?(?:pumpkin[ -]?(?:actor|man|person)|actor|character|performer|he|they)\s+(?:has\s+)?)?(?:exit(?:s|ed|ing)?|leav(?:e|es|ing)|walk(?:s|ing)?\s+off|depart(?:s|ing)?)(?:\s+(?:to|towards?|on|via|through))?(?:\s+the)?\s+(left|right)\b/gi;
@@ -126,7 +126,7 @@ function makeServer(reader,endpoint='http://127.0.0.1:8767',options={}){
     const controller=new AbortController();const cancel=()=>{if(!res.writableEnded)controller.abort()};res.on('close',cancel);
     if(inductionCase)pendingReads.set(player,{caseId:inductionCase.id,controller});
     try{
-     const localPolicy=inductionCase&&(I.simpleColorPolicy(sceneryCue)||I.simpleExitPolicy(sceneryCue));
+     const localPolicy=inductionCase&&(I.simpleColorPolicy(sceneryCue)||I.simpleExitPolicy(sceneryCue)||I.simplePumpkinOrderPolicy(sceneryCue));
      const result=localPolicy?{policy:localPolicy}:await scheduler.run(player,async signal=>{
       if(!budget.take('model'))throw failure('BUDGET_LIMIT','The studio has reached its hourly readback budget. Try later.',429);
       const r=await reader(scene,cue,context,signal);

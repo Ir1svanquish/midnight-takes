@@ -99,6 +99,20 @@ test('a reader swapping a named pumpkin is refused without consuming a guess',as
  field='mediumPumpkinDepth';const right=await f.post(player,data);
  assert.equal(right.status,200);assert.equal(right.body.case.attempts.length,1);assert.match(right.body.case.attempts[0].readback,/medium floor pumpkin/);
 });
+test('readback keeps floor pumpkin order distinct from opening depth and exit timing',async t=>{
+ let calls=0;const f=await fixture(t,async()=>{
+  calls++;
+  return {policy:{rules:[{when:{all:[{field:'smallPumpkinDepth',is:'front'},{field:'largeVsSmall',is:'right'},{field:'exitDirection',is:'left'}]},phase:'after'}]}};
+ }),player=await f.session();
+ const c=(await f.request('POST','/api/til/new',player,{difficulty:'twisted'})).body.case;
+ const testCue=(cue,attempt)=>f.post(player,{scene:'induction',cue,caseId:c.id,attempt});
+ const simple=await testCue('Push when the little pumpkin sits to the left of the big one.',0);
+ assert.equal(simple.status,200);assert.equal(calls,0);
+ assert.match(simple.body.case.attempts[0].readback,/large floor pumpkin is right of the small floor pumpkin/);
+ const combined=await testCue('After the actor exits left, push if the little pumpkin starts at the front and sits to the left of the big one.',1);
+ assert.equal(combined.status,200);assert.equal(calls,1);
+ assert.match(combined.body.case.attempts[1].readback,/Push after .*small floor pumpkin at the front.*large floor pumpkin is right of the small floor pumpkin.*actor exiting left/);
+});
 test('difficulty can change before guessing but a started round cannot be replaced before completion',async t=>{
  const f=await fixture(t,async()=>({policy:{rules:[]}})),player=await f.session();
  const c=(await f.request('POST','/api/til/new',player,{difficulty:'twisted'})).body.case;

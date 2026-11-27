@@ -6,7 +6,10 @@
  const pacing={first:{opening:7,focused:3},standard:{opening:52,focused:2},twisted:{opening:0,focused:1}};
  const colors={amber:'#ffb04e',coral:'#ff7963',ice:'#76b9ff',mint:'#72efcd'};
  const rugSpans=[1.5,2,2.5,3,3.5,4,4.5,5];
+ const pumpkinPairs={largeVsMedium:['largePumpkin','mediumPumpkin'],largeVsSmall:['largePumpkin','smallPumpkin'],mediumVsSmall:['mediumPumpkin','smallPumpkin']};
+ const pumpkinDepths=D.propIds.map(id=>id+'Depth'),pumpkinOrders=Object.keys(pumpkinPairs);
  const fields={lightTemperature:['warm','cool'],lightColor:Object.keys(colors),lightSide:['left','right'],exitDirection:['left','right'],actorDepth:['front','back'],largePumpkinDepth:['front','back'],mediumPumpkinDepth:['front','back'],smallPumpkinDepth:['front','back'],largeAheadOfSmall:[true,false]};
+ for(const field of pumpkinOrders)fields[field]=['left','right'];
  const plain=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
  const exact=(v,keys)=>plain(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
  function validExpression(e,depth=0){
@@ -20,7 +23,9 @@
  function validPolicy(p){return exact(p,['rules'])&&Array.isArray(p.rules)&&p.rules.length<=4&&p.rules.every(r=>(exact(r,['when'])||exact(r,['when','phase'])&&['before','after'].includes(r.phase))&&validExpression(r.when))}
  function facts(t){
   const s=t.set,lightColor=Object.entries(colors).sort((a,b)=>distance(a[1],s.light.color)-distance(b[1],s.light.color))[0][0];
-  return {lightColor,lightTemperature:['amber','coral'].includes(lightColor)?'warm':'cool',lightSide:s.light.x<.5?'left':'right',rugLength:s.rug.span,exitDirection:t.departure?.direction,actorDepth:s.pumpkin.y>.5?'front':'back',largePumpkinDepth:s.largePumpkin.y>.5?'front':'back',mediumPumpkinDepth:s.mediumPumpkin.y>.5?'front':'back',smallPumpkinDepth:s.smallPumpkin.y>.5?'front':'back',largeAheadOfSmall:s.largePumpkin.y>s.smallPumpkin.y};
+  const values={lightColor,lightTemperature:['amber','coral'].includes(lightColor)?'warm':'cool',lightSide:s.light.x<.5?'left':'right',rugLength:s.rug.span,exitDirection:t.departure?.direction,actorDepth:s.pumpkin.y>.5?'front':'back',largePumpkinDepth:s.largePumpkin.y>.5?'front':'back',mediumPumpkinDepth:s.mediumPumpkin.y>.5?'front':'back',smallPumpkinDepth:s.smallPumpkin.y>.5?'front':'back',largeAheadOfSmall:s.largePumpkin.y>s.smallPumpkin.y};
+  for(const field of pumpkinOrders){const [a,b]=pumpkinPairs[field];values[field]=s[a].x<s[b].x?'left':s[a].x>s[b].x?'right':null}
+  return values;
  }
  function distance(a,b){return [1,3,5].reduce((n,i)=>n+(parseInt(a.slice(i,i+2),16)-parseInt(b.slice(i,i+2),16))**2,0)}
  function evaluate(e,f){
@@ -122,6 +127,18 @@
   const when=predicates.length>1?or(...predicates):predicates[0];
   return policy(subject?.[1]?not(when):when);
  }
+ const pumpkinOrderPhrase=new RegExp(`^(?:the )?(large|medium|small) floor pumpkin (?:(?:is|sits|starts)(?: initially| out)? )?(?:to the |on the )?(left|right)(?: side)? of (?:the )?(${sizeWords})(?: floor pumpkin| one)$`);
+ function simplePumpkinOrderPolicy(cue){
+  const text=simplePushText(normalizeSceneryCue(cue));
+  const phrase=(pushThenCondition.exec(text)??conditionThenPush.exec(text))?.[1]??'';
+  const match=pumpkinOrderPhrase.exec(phrase);
+  if(!match)return null;
+  const [,a,side,b]=match,subject=a+'Pumpkin',object=pumpkinSizes.get(b)+'Pumpkin';
+  if(subject===object)return null;
+  const field=pumpkinOrders.find(key=>pumpkinPairs[key].includes(subject)&&pumpkinPairs[key].includes(object));
+  const canonicalSide=pumpkinPairs[field][0]===subject?side:side==='left'?'right':'left';
+  return policy(eq(field,canonicalSide));
+ }
  function sceneClear(s){
   if(Math.abs(D.propGeometry('largePumpkin',s.largePumpkin).y-D.propGeometry('smallPumpkin',s.smallPumpkin).y)<10)return false;
   if(!D.propsClear(s)||![1.8,2.2].every(time=>D.propsClear(D.inductionFrame({set:s,pushAt:pushTime},time).set)))return false;
@@ -130,7 +147,7 @@
   const clear=(a,b)=>a.left+a.width+4<b.left||b.left+b.width+4<a.left||a.top+a.height+3<b.top||b.top+b.height+3<a.top;
   return ['pumpkin',...D.propIds].every(id=>clear(box,D.propIds.includes(id)?D.propGeometry(id,s[id]):D.castGeometry(id,s[id])))&&box.left>45;
  }
- function scenarios(seed,temporal=false){
+ function scenarios(seed,temporal=false,shuffledPumpkins=true){
   const random=rng(seed),out=[],round=n=>+n.toFixed(3),between=(a,b)=>round(a+(b-a)*random());
   const depth=()=>random()<.5?between(.06,.38):between(.62,.94);
   for(let attempt=0;out.length<400&&attempt<16000;attempt++){
@@ -139,33 +156,39 @@
     largePumpkin:{x:between(0,.06),y:depth()},smallPumpkin:{x:between(.94,1),y:depth()},mediumPumpkin:{x:between(.83,.88),y:depth()},
     light:{x:random()<.5?between(.17,.33):between(.67,.83),y:between(.4,.8),color:colors[hue]},
     rug:{span}};
+   if(shuffledPumpkins){
+    const [left,innerRight,outerRight]=shuffle([...D.propIds],random);
+    set[left].x=between(0,.04);set[innerRight].x=between(.81,.85);set[outerRight].x=between(.97,1);
+   }
    if(sceneClear(set))out.push({induction:true,set,temporal,departure:{direction:pick(['left','right'],random),startAt:between(1.1,1.7),speed:between(72,88)}});
   }
   if(out.length<400)throw Error('Could not compose enough clear scenery.');
   return out;
  }
  function atoms(e){return typeof e==='boolean'?[]:e.field?[e]:e.not?atoms(e.not):(e.all||e.any).flatMap(atoms)}
- function atomOptions(difficulty){
-  const exits=difficulty==='twisted'?[]:fields.exitDirection.map(side=>eq('exitDirection',side));
+ const atomFamily=field=>pumpkinDepths.includes(field)?'pumpkinDepth':pumpkinOrders.includes(field)?'pumpkinOrder':field;
+ function atomOptions(difficulty,shuffledPumpkins=true){
+  const exits=difficulty==='twisted'?[]:['exitDirection'];
+  const pumpkinFields=shuffledPumpkins?[...pumpkinDepths,...pumpkinOrders]:['largePumpkinDepth','largeAheadOfSmall'];
   return [eq('lightTemperature','warm'),eq('lightTemperature','cool'),
-   ...[2,3,4].flatMap(value=>['gt','lt'].map(op=>({field:'rugLength',op,value}))),...exits,
-   ...['front','back'].map(x=>eq('actorDepth',x)),...['front','back'].map(x=>eq('largePumpkinDepth',x)),
-   eq('largeAheadOfSmall',true),eq('largeAheadOfSmall',false),eq('lightSide','left'),eq('lightSide','right')];
+   ...[2,3,4].flatMap(value=>['gt','lt'].map(op=>({field:'rugLength',op,value}))),
+   ...[...exits,'actorDepth',...pumpkinFields,'lightSide'].flatMap(field=>fields[field].map(value=>eq(field,value)))];
  }
  const candidateRules=new Map();
- function ruleOptions(difficulty){
-  if(candidateRules.has(difficulty))return candidateRules.get(difficulty);
-  const choices=atomOptions(difficulty),options=[];
+ function ruleOptions(difficulty,shuffledPumpkins=true){
+  const key=difficulty+':'+shuffledPumpkins;
+  if(candidateRules.has(key))return candidateRules.get(key);
+  const choices=atomOptions(difficulty,shuffledPumpkins),options=[];
   if(difficulty==='first')options.push(...choices.map(when=>({when})));
   for(let i=0;difficulty!=='first'&&i<choices.length;i++)for(let j=i+1;j<choices.length;j++){
-   const a=choices[i],b=choices[j];if(a.field===b.field)continue;
+   const a=choices[i],b=choices[j];if(atomFamily(a.field)===atomFamily(b.field))continue;
    if(difficulty==='standard'){options.push({when:and(a,b)},{when:or(a,b)});continue;}
    for(const side of fields.exitDirection)for(const phase of ['before','after']){
     const exit=eq('exitDirection',side);
     for(const when of [and(a,not(b)),and(b,not(a)),or(a,b)])options.push({when:and(when,exit),phase});
    }
   }
-  candidateRules.set(difficulty,options);return options;
+  candidateRules.set(key,options);return options;
  }
  function observation(t,at){return {take:t,facts:facts(t),outcome:at===null?'still':t.temporal?D.inductionPhase(t,at):'push'};}
  function agrees(rule,row){return evaluate(rule.when,row.facts)?row.outcome===(rule.phase||'push'):row.outcome==='still';}
@@ -180,9 +203,12 @@
  }
  function targetRule(seed,difficulty,pool){
   const random=rng(seed^0xaba59),hard=difficulty==='twisted',count=difficulty==='first'?1:2;
-  const options=atomOptions(difficulty);
+  // Sample a size and a pair within their respective clue families so adding
+  // more pumpkin identities does not make those families more common.
+  const depth=pick(pumpkinDepths,random),order=pick(pumpkinOrders,random);
+  const options=atomOptions(difficulty).filter(a=>!pumpkinDepths.includes(a.field)&&!pumpkinOrders.includes(a.field)||a.field===depth||a.field===order);
   for(let attempt=0;attempt<300;attempt++){
-   const selected=[];for(const a of shuffle([...options],random))if(!selected.some(b=>b.field===a.field)){selected.push(a);if(selected.length===count)break}
+   const selected=[];for(const a of shuffle([...options],random))if(!selected.some(b=>atomFamily(b.field)===atomFamily(a.field))){selected.push(a);if(selected.length===count)break}
    const [a,b]=selected;let expression=count===1?a:random()<.7?and(a,b):or(a,b);
    if(hard){const exit=eq('exitDirection',pick(fields.exitDirection,random));selected.push(exit);expression=and(random()<.5?and(a,not(b)):or(a,b),exit)}
    const rows=pool.map(t=>{const f=facts(t);return {f,yes:evaluate(expression,f)}}),positive=rows.filter(t=>t.yes).length;
@@ -212,10 +238,10 @@
   const remaining=rows.filter(r=>!selected.includes(r.take));remaining.sort((a,b)=>diversity(b.take,selected)-diversity(a.take,selected));
   selected.push(chooseClue(remaining,fitting,cap).take);
   const demos=shuffle(selected,random).map(t=>({...t,expectedAt:fire(target,t)}));
-  return {seed,difficulty,target,shortcut,pool,demos,attempts:[],solved:false,used:new Set(demos.map(fingerprint))};
+  return {seed,difficulty,shuffledPumpkins:true,target,shortcut,pool,demos,attempts:[],solved:false,used:new Set(demos.map(fingerprint))};
  }
  let tutorialLayouts;
- function tutorialScenes(){return tutorialLayouts??=scenarios(50913).slice(0,3+limit*4)}
+ function tutorialScenes(){return tutorialLayouts??=scenarios(50913,false,false).slice(0,3+limit*4)}
  function tutorialTake(layout,color){
   const take=structuredClone(layout);
   take.set.light.color=colors[color];return take;
@@ -251,16 +277,19 @@
    largeAheadOfSmall:['set','largePumpkin','y',[.06,.22,.38,.62,.78,.94]],exitDirection:['departure','direction',['left','right']]
   };
   const failed=pool.filter(t=>!t.ok),anchors=failed.length?failed:pool;
-  // Prefer a single independent observation; moving a pumpkin can also change
-  // its order relative to another pumpkin, so reject that extra change first.
+  const lateralMarks=[0,.035,.17,.25,.35,.5,.65,.75,.83,.95,1];
+  // Prefer a single independent observation even when moving a pumpkin.
   for(const strict of [true,false])for(const field of clues)for(const a of anchors){
-   const route=edits[field],values=route.at(-1),keys=route.slice(0,-1),af=facts(a);
-   for(const value of values){
+   const routes=Object.hasOwn(pumpkinPairs,field)?pumpkinPairs[field].map(id=>['set',id,'x',lateralMarks]):[edits[field]];
+   const af=facts(a);
+   for(const route of routes)for(const value of route.at(-1)){
+    const keys=route.slice(0,-1);
     const b={...a,set:JSON.parse(JSON.stringify(a.set)),departure:{...a.departure}};let dest=b;
     for(const key of keys.slice(0,-1))dest=dest[key];if(dest[keys.at(-1)]===value)continue;dest[keys.at(-1)]=value;
+    if(Object.hasOwn(pumpkinPairs,field)&&D.propIds.some(id=>id!==keys[1]&&Math.abs(b.set[id].x-value)<.07))continue;
     if(c.used.has(fingerprint(b))||!sceneClear(b.set))continue;
     const bf=facts(b),aliases=field.startsWith('light')&&field!=='lightSide'?['lightColor','lightTemperature']:[field];
-    if(strict&&Object.keys(af).some(k=>!aliases.includes(k)&&af[k]!==bf[k]))continue;
+    if(strict&&Object.keys(af).some(k=>!(c.shuffledPumpkins&&k==='largeAheadOfSmall')&&!aliases.includes(k)&&af[k]!==bf[k]))continue;
     b.expectedAt=fire(c.target,b);if((a.expectedAt===null)===(b.expectedAt===null))continue;
     b.pushAt=fire(p,b);b.ok=matches(b.pushAt,b.expectedAt,b);
     return [{...a,comparison:'paired'},{...b,comparison:'paired'}];
@@ -291,7 +320,7 @@
  }
  function pacedTests(c,pool,random,preferContrast){
   const samples=[...c.demos,...c.attempts.flatMap(a=>a.takes)].map(t=>observation(t,t.expectedAt));
-  let fitting=ruleOptions(c.difficulty).filter(r=>samples.every(s=>agrees(r,s)));
+  let fitting=ruleOptions(c.difficulty,!!c.shuffledPumpkins).filter(r=>samples.every(s=>agrees(r,s)));
   if(fitting.length<2)return null;
   const rows=pool.map(t=>observation(t,t.expectedAt));
   const witness=chooseClue(rows.filter(r=>!r.take.ok),fitting,Infinity,preferContrast);
@@ -311,7 +340,7 @@
  }
  function regularTests(c,p,number){
   const random=rng(c.seed^Math.imul(number,0x9e3779b1));
-  const pool=scenarios((c.seed+Math.imul(number,0x9e3779b1))>>>0,c.difficulty==='twisted').filter(t=>!c.used.has(fingerprint(t))).map(t=>({...t,expectedAt:fire(c.target,t),pushAt:fire(p,t)}));
+  const pool=scenarios((c.seed+Math.imul(number,0x9e3779b1))>>>0,c.difficulty==='twisted',!!c.shuffledPumpkins).filter(t=>!c.used.has(fingerprint(t))).map(t=>({...t,expectedAt:fire(c.target,t),pushAt:fire(p,t)}));
   // Keep companion conditions while probing numeric distinctions. Randomly
   // sampling only a few boundary sets can miss the relevant conjunction.
   if(!pool.some(t=>!matches(t.pushAt,t.expectedAt,t))){
@@ -343,6 +372,10 @@
   if(e===true)return 'any set';if(e===false)return 'no set';if(e.not!==undefined)return 'not ('+describeExpression(e.not)+')';
   if(e.all||e.any)return '('+(e.all||e.any).map(describeExpression).join(e.all?' and ':' or ')+')';
   if(e.field==='rugLength')return 'the rug spans '+({gt:'more than',gte:'at least',lt:'less than',lte:'at most',eq:'exactly'})[e.op]+' '+e.value+' floorboards';
+  if(Object.hasOwn(pumpkinPairs,e.field)){
+   const [a,b]=pumpkinPairs[e.field].map(id=>id.replace('Pumpkin',' floor pumpkin'));
+   return 'the '+a+' is '+e.is+' of the '+b;
+  }
   const names={lightTemperature:e.is+' lighting',lightColor:e.is+' lighting',lightSide:'light on the '+e.is,exitDirection:'actor exiting '+e.is,actorDepth:'actor initially at the '+e.is,largePumpkinDepth:'large floor pumpkin at the '+e.is,mediumPumpkinDepth:'medium floor pumpkin at the '+e.is,smallPumpkinDepth:'small floor pumpkin at the '+e.is,largeAheadOfSmall:e.is?'large floor pumpkin closer than the small one':'large floor pumpkin behind the small one'};return names[e.field];
  }
  function describe(p){return p.rules.length?p.rules.map(r=>'Push'+(r.phase==='after'?' after the actor leaves':r.phase==='before'?' before the actor leaves':'')+' if '+describeExpression(r.when)+'.').join(' ')+' Otherwise, keep still.':'Keep the chair still.'}
@@ -350,6 +383,6 @@
   const exhausted=!c.solved&&c.attempts.length>=limit,rank=c.solved?{stars:limit-c.attempts.length+1,label:['A natural.','Sharp eye.','Great deduction.','Well reasoned.','Found the thread.','Just in time.'][c.attempts.length-1]}:null;
   return {id:c.id,difficulty:c.difficulty,demos:c.demos,attempts:c.attempts.map(({policy,...a})=>a),solved:c.solved,exhausted,limit,rank,...(c.tutorial?{tutorial:true}:{}),...(c.solved||exhausted?{answer:describe(c.target)}:{})};
  }
- const api={validPolicy,fire,matches,fingerprint,createCase,createTutorialCase,testCase,publicCase,describe,scenarios,facts,atoms,sceneClear,pushTime,needsComparison,simpleColorPolicy,simpleExitPolicy,normalizeLightCue,normalizeSceneryCue};
+ const api={validPolicy,fire,matches,fingerprint,createCase,createTutorialCase,testCase,publicCase,describe,scenarios,facts,atoms,sceneClear,pushTime,needsComparison,simpleColorPolicy,simpleExitPolicy,simplePumpkinOrderPolicy,normalizeLightCue,normalizeSceneryCue};
  if(typeof module!=='undefined')module.exports=api;root.MidnightInduction=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

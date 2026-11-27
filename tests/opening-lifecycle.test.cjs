@@ -100,6 +100,13 @@ test('an arrival into a staged but unplayed round still waits for Play to reveal
  assert.equal(a.el('prompt').disabled,false);assert.equal(a.storage.get('midnight.til.played'),a.current.id);
 });
 
+test('Hard demonstration badges only say Push or Still',async()=>{
+ const a=await mount({difficulty:'twisted',played:true,started:true});
+ const badges=a.el('demos').children.map(card=>card.children[0].children[1]);
+ assert.deepEqual(new Set(badges.map(badge=>badge.children[1].textContent)),new Set(['Push','Still']));
+ assert.ok(badges.every(badge=>!/before|after/.test(badge.getAttribute('aria-label'))));
+});
+
 test('reopening the browser restores a playing round and its draft from local storage',async()=>{
  const a=await mount({reduced:true});
  a.el('start-game').click();a.timers();a.frame(1000);a.el('play').click();
@@ -326,8 +333,9 @@ test('chair sound lasts through the full push and stops for pauses, scrubs and s
  const sound=a.el('header .mode-controls').children[0];sound.click();sound.click();
  const count=sources.length;
  const cards=a.el('demos').children;
- const start=1000+a.current.demos[0].expectedAt*1000;
- cards[0].click();a.frame(1000);a.frame(start-10);
+ const pushIndex=a.current.demos.findIndex(demo=>demo.expectedAt!==null);
+ const pushAt=a.current.demos[pushIndex].expectedAt,start=1000+pushAt*1000;
+ cards[pushIndex].click();a.frame(1000);a.frame(start-10);
  assert.equal(sources.length,count);
  a.frame(start+20);a.frame(start+760);
  assert.equal(sources.length,count+1);
@@ -335,7 +343,7 @@ test('chair sound lasts through the full push and stops for pauses, scrubs and s
  assert.equal(slide.loop,true);assert.equal(slide.stopAt,undefined);
  assert.ok(slide.samples.slice(48000*.72,48000*.8).some(sample=>Math.abs(sample)>.006),'late movement still has audible texture');
  a.frame(start+810);assert.ok(Number.isFinite(slide.stopAt));
- a.el('replay').click();a.frame(5000);a.frame(5000+a.current.demos[0].expectedAt*1000+400);
+ a.el('replay').click();a.frame(5000);a.frame(5000+pushAt*1000+400);
  assert.equal(sources.length,count+2);
  const replay=sources.at(-1);assert.equal(replay.stopAt,undefined);
  a.el('play').click();assert.ok(Number.isFinite(replay.stopAt));
