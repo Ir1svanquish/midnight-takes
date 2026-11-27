@@ -138,7 +138,8 @@ html:has(.result-poster[open]){overflow:hidden}
 .poster-chart{margin:15px 0 9px;min-width:0}
 .poster-chart figcaption{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:5px 12px}
 .poster-point-readout{min-height:1.35em;font-size:12px;color:var(--poster-accent)}
-.poster-chart-area{position:relative;margin:15px 10px 0 42px;padding-bottom:18px}
+/* The last point's 24px hit area straddles the right edge of the plot. */
+.poster-chart-area{position:relative;margin:15px 16px 0 42px;padding-bottom:18px}
 .poster-plot,.poster-y-ticks{height:clamp(90px,15vh,132px)}
 .poster-plot{position:relative}
 .poster-plot canvas,.poster-grid,.poster-points{position:absolute;inset:0;width:100%;height:100%}
