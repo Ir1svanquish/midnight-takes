@@ -177,7 +177,7 @@ test('the homepage opens Take It Literally and the BTS address still opens Behin
 });
 test('both game modes can load shared styling and the theatre mark from the real asset boundary',async t=>{
  const f=await fixture(t,async()=>({policy}));
- for(const [name,type] of [['studio-ui.css','text/css'],['preparation.css','text/css'],['preparation.js','text/javascript'],['assets/ghostlight-mark.svg','image/svg+xml']]){
+ for(const [name,type] of [['studio-ui.css','text/css'],['preparation.css','text/css'],['preparation.js','text/javascript'],['assets/ghostlight-mark.svg','image/svg+xml'],['assets/midnight-takes-wordmark.webp','image/webp']]){
   const response=await new Promise((resolve,reject)=>{http.get({host:'127.0.0.1',port:f.server.address().port,path:'/'+name,headers:{Host:new URL(origin).host}},res=>{let body='';res.on('data',b=>body+=b);res.on('end',()=>resolve({status:res.statusCode,type:res.headers['content-type'],body}))}).on('error',reject)});
   assert.equal(response.status,200);assert.equal(response.type,type);assert.ok(response.body.length>100);
  }

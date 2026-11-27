@@ -6,7 +6,7 @@ const {validPolicy}=require('./cue-policy.js'),D=require('./director-engine.js')
 const I=require('./induction.js');
 const {Scheduler,Limiter,failure}=require('./readback-service.cjs');
 const {kiroReader,bedrockReader,nebiusReader}=require('./model-provider.cjs');
-const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.woff2':'font/woff2','.png':'image/png','.svg':'image/svg+xml'};
+const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.woff2':'font/woff2','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml'};
 const {files,contentSecurityPolicy}=require('./public-files.cjs');
 const loopback=host=>['localhost','127.0.0.1','::1','[::1]'].includes(host);
 function pumpkinSubjectMismatch(cue,policy){

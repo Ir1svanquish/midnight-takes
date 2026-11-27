@@ -5,10 +5,9 @@ body{background:var(--ground);color:var(--ink)}
 header{border-bottom:1px solid var(--edge);background:#1b171f}
 header .bar,main{max-width:var(--studio-width);margin-inline:auto;padding-inline:clamp(16px,4.6vw,76px)}
 header .bar{display:flex;align-items:center;justify-content:space-between;min-height:72px;gap:16px;padding-block:0}
-header .wordmark{display:flex;align-items:center;gap:14px;font-size:23px;line-height:1;letter-spacing:1px;color:var(--ink);text-decoration:none;white-space:nowrap}
-header .wordmark small{display:block;font-size:12px;color:var(--muted);letter-spacing:3px;margin-top:5px}
-header .clapper{display:block;flex:none;width:34px;height:24px;background:var(--orange);border:4px solid var(--orange);box-shadow:inset 0 7px #362333;position:relative}
-header .clapper:before{content:'';position:absolute;width:34px;height:7px;left:-4px;top:-12px;background:repeating-linear-gradient(125deg,var(--orange) 0 6px,#352536 6px 11px);transform:rotate(-12deg);transform-origin:left bottom}
+header .wordmark{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0;max-width:100%;text-decoration:none}
+header .wordmark img{display:block;width:clamp(210px,22vw,268px);max-width:100%;height:auto;image-rendering:pixelated}
+header .wordmark small{font-size:11px;line-height:1.2;letter-spacing:2.2px;color:var(--muted);white-space:nowrap}
 .mode-nav{display:flex;gap:5px;align-items:center;flex:none;padding:4px;border:1px solid #514055;background:#211a29}
 .mode-nav a{display:block;padding:7px 13px;color:#baa4bc;text-decoration:none;font-size:13px;white-space:nowrap;line-height:1.4}
 .mode-nav a:hover{color:#f5dfbb;background:#34283c}
@@ -30,7 +29,7 @@ a:focus-visible{outline:2px solid #e8bc74;outline-offset:4px}
 @media(max-width:850px){header .bar,main{padding-inline:18px}}
 @media(max-width:680px){
  header .bar{height:auto;min-height:65px;flex-direction:column;align-items:flex-start;gap:14px;padding-block:18px 12px}
- .wordmark{margin-top:3px}header .wordmark{font-size:21px;gap:12px}header .wordmark small{font-size:11px;letter-spacing:2.5px}
+ header .wordmark img{width:224px}
  header .mode-controls{width:100%;flex-wrap:wrap;gap:8px}
  .mode-nav{width:auto;flex:1 1 150px;align-items:stretch;min-width:0}
  header .studio-sound{margin-inline-start:auto}
