@@ -131,16 +131,64 @@
      samples[offset+i]+=tone*envelope*volume;
    }
  }
+ function addMusicBoxNote(samples,rate,start,midi,volume){
+   const offset=Math.round(start*rate),length=1.18;
+   const count=Math.min(Math.round(length*rate),samples.length-offset);
+   const step=2*Math.PI*440*2**((midi-69)/12)/rate;
+   const {sin,exp,min}=Math;
+   for(let i=0;i<count;i++){
+     const time=i/rate,phase=step*i;
+     const edge=min(1,time/.017,(length-time)/.14);
+     const body=sin(phase)+.12*sin(phase*.996)+.16*sin(phase*2.006);
+     const strike=.16*sin(phase*3.97)*exp(-time/.061);
+     samples[offset+i]+=volume*edge*(body*exp(-time/.26)+strike);
+   }
+ }
  function makeScore(ctx){
-   const rate=16000,bar=4.5;
-   const harmony=[[45,52],[41,48],[48,55],[43,50],[45,52],[41,48],[50,57],[45,52]];
-   const melody=[[.6,64],[3,69],[7.1,67],[10,64],[15.3,62],[19.1,64],[21.1,72],[25.5,69],[30.6,65],[33.1,64]];
-   const buffer=ctx.createBuffer(1,rate*bar*harmony.length,rate),samples=buffer.getChannelData(0);
-   harmony.forEach(([root,fifth],index)=>{
-     addNote(samples,rate,index*bar,4.3,root,.023,.8,3.8);
-     addNote(samples,rate,index*bar+.3,3.8,fifth,.012,.75,3.2);
+   const rate=16000,beat=60/74,bar=4*beat;
+   // Bass root and a soft sustained voicing under each four-beat phrase.
+   const harmony=[
+     [38,50,57,64],[34,53,57,62],[43,55,58,62],[45,52,58,61],
+     [38,53,57,64],[41,53,57,62],[39,55,58,62],[45,52,57,61],
+     [38,50,57,65],[34,53,57,60],[43,55,62,64],[45,52,57,61],
+     [38,53,57,64],[39,55,58,62],[43,53,58,62],[45,52,58,61]
+   ];
+   // Music-box phrases in beats. Leave space between the pickup and the reply.
+   const melody=[
+     [[.52,69],[1.25,74],[1.76,77],[2.55,76],[3.34,72]],
+     [[.29,74],[1.34,69],[2.57,65]],
+     [[.76,70],[1.54,74],[2.29,72],[3.29,70]],
+     [[.27,76],[1.17,73],[2.27,69]],
+     [[.52,69],[1.25,74],[1.76,76],[2.55,77],[3.34,76]],
+     [[.29,72],[1.34,69],[2.57,65]],
+     [[.76,67],[1.54,70],[2.29,74],[3.29,75]],
+     [[.33,73],[1.57,69]],
+     [[.52,81],[1.25,77],[1.76,76],[2.55,72]],
+     [[.35,74],[1.57,69],[2.59,65]],
+     [[.76,67],[1.54,70],[2.29,76],[3.29,74]],
+     [[.33,73],[1.2,76],[2.3,69]],
+     [[.52,69],[1.25,74],[1.76,77],[2.55,76],[3.34,72]],
+     [[.28,70],[1.34,67],[2.57,63]],
+     [[.76,65],[1.53,70],[2.31,74],[3.24,72]],
+     [[.3,70],[1.23,69],[2.4,73]]
+   ];
+   const buffer=ctx.createBuffer(1,Math.round(rate*bar*harmony.length),rate),samples=buffer.getChannelData(0);
+   harmony.forEach(([root,...chord],index)=>{
+     const start=index*bar;
+     chord.forEach((note,n)=>addNote(samples,rate,start+.018*n,bar-.05-.018*n,note,[.008,.006,.004][n],.62,3.4));
+     addNote(samples,rate,start+.015,1.06*beat,root,.022,.035,.34);
+     addNote(samples,rate,start+1.68*beat,.72*beat,root+12,.011,.033,.23);
+     addNote(samples,rate,start+2.52*beat,.92*beat,chord[1]-12,.015,.034,.31);
+     for(const [n,[at,note]] of melody[index].entries()){
+       const time=start+at*beat,volume=n===0?.027:.022;
+       addMusicBoxNote(samples,rate,time,note,volume);
+       addMusicBoxNote(samples,rate,time+.21,note,volume*.14);
+     }
    });
-   for(const [at,note] of melody)addNote(samples,rate,at,2.15,note,.026,.035,.52);
+   // Short fades preserve the bar-length loop and remove a boundary click.
+   const fade=Math.round(rate*.018);
+   for(let i=1;i<fade;i++){samples[i]*=i/fade;samples[samples.length-1-i]*=i/fade}
+   samples[0]=samples[samples.length-1]=0;
    return buffer;
  }
  function makeStrike(ctx){
