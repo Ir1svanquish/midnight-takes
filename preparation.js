@@ -145,35 +145,45 @@
    }
  }
  function makeScore(ctx){
-   const rate=16000,secondsPerSlot=1.05,phrase=16*secondsPerSlot;
+   const rate=16000,beat=60/124,bar=4*beat;
    const harmony=[
-     [40,52,56,59],[42,54,58,61],[44,51,59,63],[37,53,56,59],
-     [37,52,56,59],[39,55,58,61],[44,51,59,63],[44,51,56,59]
+     [40,52,56,59],[43,51,58,61],[44,51,59,66],[44,51,59,66],
+     [37,52,56,59],[43,51,58,61],[44,51,59,66],[35,54,59,63],
+     [40,52,56,59],[42,54,58,61],[44,51,59,63],[44,51,57,59],
+     [37,52,56,59],[43,51,58,61],[44,51,58,65],[42,52,57,59]
    ];
-   // Keep the phrase's relative note positions and pitches on a slower grid.
+   // Each pair gives a sixteenth-note position and a music-box pitch.
    const melody=[
-     [[0,75],[2,63],[4,68],[6,71],[9,68],[12,63]],
-     [[0,73],[1,63],[4,73],[6,70],[8,63],[11,70],[14,73]],
-     [[0,75],[4,68],[6,71],[9,63],[13,68]],
-     [[0,77],[6,68],[8,75],[10,73],[12,71],[14,73]],
-     [[0,75],[4,68],[6,71],[9,64],[13,68]],
-     [[0,70],[4,68],[6,71],[8,70],[10,61],[14,63]],
-     [[0,75],[4,68],[6,71],[9,63],[13,68]],
-     [[0,71],[4,72],[9,68],[12,71],[14,73]]
+     [[0,71],[2,68],[6,63]],
+     [[0,70],[4,73],[7,63]],
+     [[0,66],[4,68]],
+     [[8,68],[10,73],[12,71],[14,73]],
+     [[0,71],[2,64],[4,73]],
+     [[0,70],[1,73],[5,63]],
+     [[0,75],[2,66],[6,71]],
+     [[12,65]],
+     [[0,68],[4,63],[6,59]],
+     [[0,70],[2,63],[4,61],[8,71],[10,58]],
+     [[1,66],[3,68],[8,63]],
+     [[0,62],[2,59],[8,73],[10,63]],
+     [[0,68],[2,59],[4,64],[8,68]],
+     [[0,70],[1,61],[8,71],[10,64]],
+     [[0,66],[4,63],[8,71],[10,65]],
+     [[0,70],[3,64],[8,75],[10,73],[14,73]]
    ];
-   const frames=Math.round(rate*phrase*harmony.length);
+   const frames=Math.round(rate*bar*harmony.length);
    const buffer=ctx.createBuffer(1,frames,rate),samples=buffer.getChannelData(0);
-   const voices=new Float32Array(frames+rate);
+   const voices=new Float32Array(frames+Math.ceil(rate*1.5));
    harmony.forEach(([root,...chord],index)=>{
-     const start=index*phrase;
-     addNote(voices,rate,start,phrase+.92,root,.0078,.85,phrase*2.7);
-     chord.forEach((note,n)=>addNote(voices,rate,start+.32*n,6.2,note,[.0024,.0018,.0011][n],.95,2.8));
+     const start=index*bar;
+     addNote(voices,rate,start,bar+.57,root,.0068,.36,bar*2.7);
+     chord.forEach((note,n)=>addNote(voices,rate,start+.09*n,bar+.4,note,[.0022,.0015,.001][n],.48,2.7));
      for(const [slot,note] of melody[index]){
-       const time=start+slot*secondsPerSlot,volume=slot===0?.014:.011;
+       const time=start+slot*beat/4,volume=slot===0?.0105:.0075;
        addMusicBoxNote(voices,rate,time,note,volume);
      }
    });
-   // Let the soft bass release run through the gap before the loop restarts.
+   // Carry the final notes and the bass release into the next downbeat.
    samples.set(voices.subarray(0,frames));
    for(let i=frames;i<voices.length;i++)samples[i-frames]+=voices[i];
    return buffer;
