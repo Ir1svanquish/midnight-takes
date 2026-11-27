@@ -6,6 +6,7 @@ const files=new Set([
  'cue-policy.js','stage.js','ghost-idle.js','pumpkin-props.js','desk.js','director-engine.js',
  'director.js','readback-client.js','ghost-flight.js','ghost-flight.css','induction.js',
  'induction-desk.js','induction.css','preparation.js','preparation.css','opening-sequence.js',
+ 'progress.js','stats.js','stats.css',
  'assets/fusion-pixel.woff2','assets/pumpkin-tip.png','assets/ghostlight-mark.svg',
  'assets/midnight-takes-wordmark.webp',
 ]);

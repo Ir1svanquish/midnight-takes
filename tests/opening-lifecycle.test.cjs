@@ -1,15 +1,17 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const D=require('../director-engine.js'),I=require('../induction.js'),Opening=require('../opening-sequence.js');
+const Progress=require('../progress.js');
 const read=name=>fs.readFileSync(path.join(__dirname,'..',name),'utf8');
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
 // Execute the shipped scripts unchanged. Time, navigation and canvas painting are
 // controlled here so lifecycle events can be tested without a running service.
-async function mount({arrival=false,direct=false,mode='til',staged=false,played=false,started=false,reduced=false,desk=true,finish=null,difficulty='standard',intro='done',tried=false,tutorial=false}={}){
+async function mount({arrival=false,direct=false,mode='til',staged=false,played=false,started=false,reduced=false,desk=true,finish=null,difficulty='standard',intro='done',tried=false,tutorial=false,local=null}={}){
  const internal=tutorial?I.createTutorialCase():I.createCase(17,difficulty);if(finish==='solved')I.testCase(internal,internal.target,'The right rule');if(finish==='exhausted')for(let n=0;n<6;n++)I.testCase(internal,{rules:[]},'Still '+n);if(tried)I.testCase(internal,{rules:[]},'Keep still');
  const current=I.publicCase(internal);current.id='opening-lifecycle-case';const requests=[];
- const storage=new Map(),saved=new Map(intro===null?[]:[['midnight.til.intro',intro]]);
+ const storage=new Map(),saved=local??new Map(intro===null?[]:[['midnight.til.intro',intro]]);
+ const localStorage={get length(){return saved.size},key:index=>Array.from(saved.keys())[index],getItem:key=>saved.get(key)??null,setItem:(key,value)=>saved.set(key,String(value))};
  for(const [key,value] of [['midnight.prep.enter',arrival?'til':null],['midnight.til.staged',staged?current.id:null],['midnight.til.played',played?current.id:null],['midnight.til.started',started?current.id:null]])if(value)storage.set(key,value);
  const elements=new Map(),all=[],frames=new Map(),timers=new Map(),draws=[],posters=[],windowEvents=new Map(),documentEvents=new Map();
  let serial=0,now=0,navigation=null,focus=null;
@@ -38,7 +40,8 @@ async function mount({arrival=false,direct=false,mode='til',staged=false,played=
   getElementById:el,querySelector:el,createElement:()=>element(),createElementNS:()=>element(),
   querySelectorAll:()=>all.filter(e=>e.className==='film-card'),addEventListener:(name,fn,options)=>add(documentEvents,name,fn,options),dispatchEvent:event=>dispatch(documentEvents,event)};
  const context={document,console,CustomEvent:function(type){this.type=type},AbortController,AbortSignal,
-  sessionStorage:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,String(value)),removeItem:key=>storage.delete(key)},localStorage:{getItem:key=>saved.get(key)??null,setItem:(key,value)=>saved.set(key,String(value))},
+  sessionStorage:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,String(value)),removeItem:key=>storage.delete(key)},localStorage,
+  MidnightProgress:Progress.create(()=>localStorage),
   matchMedia:()=>({matches:reduced}),addEventListener:(name,fn,options)=>add(windowEvents,name,fn,options),scrollTo(){},
   setTimeout(fn,delay=0){const id=++serial;timers.set(id,{fn,at:now+delay});return id},clearTimeout:id=>timers.delete(id),
   requestAnimationFrame(fn){const id=++serial;frames.set(id,fn);return id},cancelAnimationFrame:id=>frames.delete(id),
@@ -95,6 +98,39 @@ test('an arrival into a staged but unplayed round still waits for Play to reveal
  assert.ok(a.el('main').classList.contains('awaiting-first-play'));assert.equal(a.frames.size,0,'resume must skip assembly');
  a.el('play').click();assert.equal(a.el('demo-panel').hidden,false);assert.equal(a.el('demos').children.length,3);
  assert.equal(a.el('prompt').disabled,false);assert.equal(a.storage.get('midnight.til.played'),a.current.id);
+});
+
+test('reopening the browser restores a playing round and its draft from local storage',async()=>{
+ const a=await mount({reduced:true});
+ a.el('start-game').click();a.timers();a.frame(1000);a.el('play').click();
+ a.el('prompt').value='Push under warm light.';a.el('prompt').dispatchEvent({type:'input'});
+ const b=await mount({intro:null,local:a.saved,reduced:true});
+ assert.equal(b.el('preparation').open,false);
+ assert.equal(b.el('demo-panel').hidden,false);
+ assert.equal(b.el('demos').children.length,3);
+ assert.equal(b.el('prompt').value,'Push under warm light.');
+});
+
+test('a finished tutorial survives an interrupted replay and is counted only once after reopening',async()=>{
+ const a=await mount({tutorial:true,finish:'solved',intro:'opening-lifecycle-case'});
+ const b=await mount({tutorial:true,finish:'solved',local:a.saved});
+ const stats=b.context.MidnightProgress?.report();
+ assert.equal(stats?.til.rounds,1);
+ assert.equal(stats.til.solved,1);
+ assert.equal(stats.til.averageGuesses,1);
+ assert.equal(stats.til.averageMatch,5);
+ b.saved.set('midnight.til.intro','expired-tutorial-replay');
+ const c=await mount({local:b.saved});
+ assert.equal(c.requests.filter(r=>r.url==='/api/til/new').length,0);
+ assert.equal(c.el('prep-intro-difficulty').hidden,true);
+});
+
+test('an exhausted round adds a loss and six guesses to the local record',async()=>{
+ const a=await mount({finish:'exhausted'}),stats=a.context.MidnightProgress.report().til;
+ assert.equal(stats.rounds,1);
+ assert.equal(stats.solved,0);
+ assert.equal(stats.unsolved,1);
+ assert.equal(stats.averageGuesses,6);
 });
 
 test('the game header closes the curtain and switches modes without visiting preparation',async()=>{

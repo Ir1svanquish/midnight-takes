@@ -1,11 +1,14 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const D=require('../director-engine.js'),{CueTrip}=require('../ghost-flight.js'),code=fs.readFileSync(path.join(__dirname,'../director.js'),'utf8');
+const Progress=require('../progress.js');let roundSequence=0;
 const tick=()=>new Promise(r=>setImmediate(r)),defer=()=>{let resolve,reject;return {promise:new Promise((a,b)=>{resolve=a;reject=b}),resolve:v=>resolve(v),reject:e=>reject(e)}};
 function mount(store=new Map(),visual={depart:async()=>{},returnTo:async()=>{},reset(){}},audio){
  const els=new Map(),el=id=>{if(!els.has(id))els.set(id,{id,value:'',textContent:'',disabled:false,classList:{toggle(){},add(){}},setAttribute(){},replaceChildren(){},append(){},addEventListener(n,f){this[n]=f}});return els.get(id)};
  let config,trip,read=async()=>({commands:[{op:'move',entity:'chair',dx:.1}]}),frames=[],events={};
- vm.runInNewContext(code,{document:{getElementById:el,querySelector:el,createElement:el,fonts:{ready:Promise.resolve()}},MidnightAudio:audio,MidnightPreparation:{update(){}},MidnightDirector:D,MidnightStage:{composition(cv,state,time,old,progress,effects){frames.push({cv,state,old,progress,time,effects})},compositionGhostBounds(){},ready:Promise.resolve()},MidnightGhostFlight:{mount(o){config=o;trip=new CueTrip(visual,o.onState);return trip}},MidnightReadback:{status:async()=>({ready:true}),read:(...a)=>read(...a)},localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)},crypto:{getRandomValues:a=>{a[0]=123;return a}},performance,addEventListener:(name,handler)=>{events[name]=handler},matchMedia:()=>({matches:true}),requestAnimationFrame(){},setTimeout,clearTimeout});
- return {el,store,frames,pagehide:()=>events.pagehide?.(),cancelTrip:()=>trip.cancel(),config:()=>config,setRead:f=>read=f,state:()=>JSON.parse(store.get('midnight.behind-scene.v7')||store.get('midnight.behind-scene.v6')||store.get('midnight.behind-scene.v5')),cue(s){el('prompt').value=s;el('prompt').input();return el('read-cue').onclick()}};
+ const localStorage={get length(){return store.size},key:i=>Array.from(store.keys())[i],getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};
+ const progress=Progress.create(()=>localStorage);
+ vm.runInNewContext(code,{document:{getElementById:el,querySelector:el,createElement:el,fonts:{ready:Promise.resolve()}},MidnightAudio:audio,MidnightPreparation:{update(){}},MidnightDirector:D,MidnightStage:{composition(cv,state,time,old,progress,effects){frames.push({cv,state,old,progress,time,effects})},compositionGhostBounds(){},ready:Promise.resolve()},MidnightGhostFlight:{mount(o){config=o;trip=new CueTrip(visual,o.onState);return trip}},MidnightReadback:{status:async()=>({ready:true}),read:(...a)=>read(...a)},localStorage,MidnightProgress:progress,crypto:{getRandomValues:a=>{a[0]=123;a[1]=++roundSequence;return a}},performance,addEventListener:(name,handler)=>{events[name]=handler},matchMedia:()=>({matches:true}),requestAnimationFrame(){},setTimeout,clearTimeout});
+ return {el,store,progress,frames,pagehide:()=>events.pagehide?.(),cancelTrip:()=>trip.cancel(),config:()=>config,setRead:f=>read=f,state:()=>JSON.parse(store.get('midnight.behind-scene.v7')||store.get('midnight.behind-scene.v6')||store.get('midnight.behind-scene.v5')),cue(s){el('prompt').value=s;el('prompt').input();return el('read-cue').onclick()}};
 }
 test('a finished scene records its final score locally and keeps the record in the next scene',async()=>{
  const a=mount();await tick();
@@ -31,6 +34,20 @@ test('an older finished scene seeds the local best as soon as it is restored',as
  const b=mount(a.store);await tick();
  assert.equal(b.el('best-score').textContent,a.el('score').textContent);
  assert.ok(Number(b.store.get('midnight.behind-scene.high-score.v1'))>0);
+});
+test('director drafts survive a close and only distinct wrapped scenes count toward averages',async()=>{
+ const a=mount();await tick();await a.cue('Move the chair.');
+ a.el('prompt').value='Now the lamp.';a.el('prompt').input();
+ assert.equal(a.progress.report().bts.rounds,0);
+ const b=mount(a.store);await tick();
+ assert.equal(b.el('prompt').value,'Now the lamp.');
+ b.el('wrap').onclick();
+ const first=b.progress.report().bts.averageScore;
+ const c=mount(b.store);await tick();
+ assert.equal(c.progress.report().bts.rounds,1);
+ c.el('new-reference').onclick();assert.equal(c.el('prompt').value,'');
+ c.el('wrap').onclick();
+ assert.deepEqual(c.progress.report().bts,{rounds:2,averageScore:first/2,bestScore:first,averageDirections:.5});
 });
 test('forward-only rounds retain every direction across reload and allow a new scene only after wrap',async()=>{
  const store=new Map([['midnight.behind-scene.v3','old saved round']]),a=mount(store);await tick();

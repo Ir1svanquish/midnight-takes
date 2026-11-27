@@ -9,17 +9,38 @@
  let state=null,batch=null,group='demo',index=0,example=true,at=0,duration=6,running=false,raf=0,last=0,pending=false,canceling=false,committed=false,ready=false,ghostOpacity=1,preparing=false,opening=false,changingRound=false;
  let building=false,buildTime=null,buildRaf=0,awaitingPlay=false,roundRevealed=false,staged=false;
  const page=document.querySelector('main'),header=document.querySelector('header');
- const played=id=>{try{return sessionStorage.getItem('midnight.til.played')===id}catch{return false}};
  const startedCases=new Set(),prep=$('preparation');let arriving=MidnightPreparation.arrival;
- const hasStarted=id=>{try{return startedCases.has(id)||sessionStorage.getItem('midnight.til.started')===id}catch{return startedCases.has(id)}};
- const introKey='midnight.til.intro';
+ const introKey='midnight.til.intro',tutorialDoneKey='midnight.til.tutorial-complete';
  const readLocal=key=>{try{return localStorage.getItem(key)}catch{return null}};
  const writeLocal=(key,value)=>{try{localStorage.setItem(key,value)}catch{}};
+ function savedBeat(beat,id){
+  const key='midnight.til.'+beat;
+  if(readLocal(key)===id)return true;
+  try{if(sessionStorage.getItem(key)===id){writeLocal(key,id);return true}}catch{}
+  return false;
+ }
+ function rememberBeat(beat,id){
+  const key='midnight.til.'+beat;
+  writeLocal(key,id);try{sessionStorage.setItem(key,id)}catch{}
+ }
+ const played=id=>savedBeat('played',id);
+ const hasStarted=id=>startedCases.has(id)||savedBeat('started',id);
  let intro=readLocal(introKey);
+ const completedIntro=value=>value==='done'||value?.startsWith('done:');
+ let tutorialUnlocked=readLocal(tutorialDoneKey)==='1'||completedIntro(intro);
  const guided=()=>!!state&&intro===state.id;
  const fixedTutorial=()=>guided()&&state.tutorial===true;
  const introEnded=()=>!!state&&intro==='done:'+state.id;
- const rememberIntro=value=>{intro=value;writeLocal(introKey,value)};
+ function rememberIntro(value){
+  if(completedIntro(value)){tutorialUnlocked=true;writeLocal(tutorialDoneKey,'1')}
+  intro=value;writeLocal(introKey,value);
+ }
+ function saveResult(next){
+  if(!next.solved&&!next.exhausted)return;
+  if(next.tutorial||intro===next.id)writeLocal(tutorialDoneKey,'1');
+  globalThis.MidnightProgress?.record({mode:'til',id:next.id,difficulty:next.difficulty,tutorial:next.tutorial===true,
+   solved:next.solved,attempts:next.attempts.length,match:next.attempts.at(-1)?.passed});
+ }
  {
   const choices=$('prep-intro-difficulty'),tip=document.createElement('span');
   tip.id='prep-intro-difficulty-tip';tip.className='tutorial-lock-tip';tip.setAttribute('role','tooltip');
@@ -102,7 +123,7 @@
  function take(){const t=group==='demo'?state?.demos[index]:batch?.takes[index];return t?{...t,pushAt:example?t.expectedAt:t.pushAt,ok:example?true:t.ok}:null}
  function say(text){$('readback').textContent=text;$('readback-panel').hidden=!text}
  function showResult(auto=false){
-  if(!ready||pending||canceling||building||preparing||prep.open||!(state?.solved||state?.exhausted)||auto&&shownResult===state.id)return;
+  if(!ready||pending||canceling||building||preparing||prep.open||$('screening-record')?.open||!(state?.solved||state?.exhausted)||auto&&shownResult===state.id)return;
   stop();
   const credits=[['Difficulty',labels[state.difficulty].split(' · ').at(-1)],['Guesses used',state.attempts.length+' / '+state.limit]];
   if(state.rank)credits.push([state.rank.label,state.rank.stars+' / '+state.limit+' stars']);
@@ -146,7 +167,7 @@
  }
  function stop(){running=false;cancelAnimationFrame(raf);globalThis.MidnightAudio?.setChairMoving?.(false);$('play').textContent='Play'}
  function play(){
-  if(!take()||pending||preparing||building)return;if(awaitingPlay){awaitingPlay=false;roundRevealed=true;openExample(index);try{sessionStorage.setItem('midnight.til.played',state.id)}catch{}page.classList.remove('awaiting-first-play');$('demo-panel').hidden=false;$('demo-panel').classList.add('reels-enter');caption();controls()}if(at>=duration)at=0;running=true;last=0;
+  if(!take()||pending||preparing||building)return;if(awaitingPlay){awaitingPlay=false;roundRevealed=true;openExample(index);rememberBeat('played',state.id);page.classList.remove('awaiting-first-play');$('demo-panel').hidden=false;$('demo-panel').classList.add('reels-enter');caption();controls()}if(at>=duration)at=0;running=true;last=0;
   const pushAt=take().pushAt,trackSteps=globalThis.MidnightAudio?.footsteps?.();
   const tick=now=>{if(!running)return;if(last)at=Math.min(duration,at+(now-last)/1000);last=now;
    globalThis.MidnightAudio?.setChairMoving?.(Number.isFinite(pushAt)&&at>=pushAt&&at<pushAt+MidnightDirector.chairPushSeconds);
@@ -215,7 +236,8 @@
    if(intro===next.id)for(const i of readLocal(examplesKey(next.id))?.split(',')??[])if(/^[012]$/.test(i))openedExamples.add(Number(i));
   }
   if(intro===next.id&&(next.solved||next.exhausted))rememberIntro('done:'+next.id);
-  document.body.classList.add('stage-loaded');const changed=state?.id!==next.id;state=next;if(changed){$('demo-panel').classList.remove('reels-enter');watched.clear();lastSaved='';awaitingPlay=false;roundRevealed=played(state.id)||state.attempts.length>0;try{staged=roundRevealed||sessionStorage.getItem('midnight.til.staged')===state.id}catch{staged=roundRevealed}$('demo-panel').hidden=!roundRevealed;page.classList.remove('awaiting-first-play','building-stage');preparing=!inPlace&&(arriving||!state.attempts.length&&!state.solved&&!state.exhausted&&!staged);$('difficulty').value=state.difficulty}
+  saveResult(next);
+  document.body.classList.add('stage-loaded');const changed=state?.id!==next.id;state=next;if(changed){$('demo-panel').classList.remove('reels-enter');watched.clear();lastSaved='';awaitingPlay=false;roundRevealed=played(state.id)||state.attempts.length>0;staged=roundRevealed||savedBeat('staged',state.id);$('demo-panel').hidden=!roundRevealed;page.classList.remove('awaiting-first-play','building-stage');preparing=!inPlace&&(arriving||!state.attempts.length&&!state.solved&&!state.exhausted&&!staged);$('difficulty').value=state.difficulty}
   $('case-level').textContent=state.tutorial?'Tutorial · Easy':labels[state.difficulty];$('exit-help').hidden=state.difficulty!=='twisted';prepareRound();
   const latest=state.attempts.at(-1),finished=state.solved||state.exhausted;showBatch(latest);renderHistory();$('batch-result').hidden=!latest;
   $('guess-budget').textContent=state.attempts.length+' / '+state.limit+' guesses';$('guess-marks').replaceChildren();for(let n=0;n<state.limit;n++){const mark=document.createElement('span'),a=state.attempts[n];mark.className='guess-mark'+(a?(a.passed===5?' won':' used'):'');if(a){mark.tabIndex=0;mark.setAttribute('role','img');mark.setAttribute('aria-label','Guess '+(n+1)+': '+a.passed+'/5 matched');mark.dataset.result=a.passed+'/5'}else mark.setAttribute('aria-hidden','true');$('guess-marks').append(mark)}
@@ -227,9 +249,11 @@
  async function caseRequest(path,body){const timeout=AbortSignal.timeout(10000),signal=modeSignal?AbortSignal.any([modeSignal,timeout]):timeout;const res=await fetch(path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json','X-Midnight-Readback':'1'}:{},body:body?JSON.stringify(body):undefined,signal});const data=await res.json();if(!res.ok)throw Error(data.error||'The film could not load.');return data.case}
  async function loadCase(){
   intro=readLocal(introKey)??intro;
+  if(completedIntro(intro)&&readLocal(tutorialDoneKey)!=='1')rememberIntro(intro);
+  tutorialUnlocked||=readLocal(tutorialDoneKey)==='1';
   const next=await caseRequest('/api/til');
   if(next.tutorial){rememberIntro((next.solved||next.exhausted?'done:':'')+next.id);return next}
-  if(intro==='done'||intro?.startsWith('done:'))return next;
+  if(tutorialUnlocked)return next;
   if(next.attempts.length||hasStarted(next.id)||played(next.id)||readLocal('midnight.til.hypothesis.'+next.id)){
    // Keep a round already in progress when a player updates the game.
    if(intro!==next.id)rememberIntro('done');return next;
@@ -254,7 +278,7 @@
  };
  $('test-cue').onclick=async()=>{
   if($('test-cue').disabled)return;const cue=prompt.value,id=state.id,attempt=state.attempts.length;stop();pending=true;committed=false;controls();say('Reading your hypothesis. The next five takes are still hidden.');
-  try{await trip.run({read:async signal=>{const result=await MidnightReadback.read({scene:'induction',cue,caseId:id,attempt},signal);if(result.case&&!modeSignal?.aborted){committed=true;controls()}return result},valid:r=>!!r.case,
+  try{await trip.run({read:async signal=>{const result=await MidnightReadback.read({scene:'induction',cue,caseId:id,attempt},signal);if(result.case){saveResult(result.case);if(!modeSignal?.aborted){committed=true;controls()}}return result},valid:r=>!!r.case,
    onInvalid:r=>say(unclearReplies[r.reason]||'I could not turn that into a rule. Describe which scenery should make the ghost push. No test used.'),
    onError:e=>{const needsRewording=e.code==='INVALID_RESPONSE';say(needsRewording?'The ghost could not read the rule. Try rephrasing it. No test used.':e.message+' No result received. Reconnect if this persists.');$('reconnect').hidden=needsRewording},
    execute:r=>{pending=false;accept(r.case,true);if(r.case.solved)globalThis.MidnightAudio?.play('finish')}
@@ -302,6 +326,8 @@
  document.addEventListener('preparation:switching',stop,{signal:modeSignal});
  document.addEventListener('preparation:opening',()=>{if(!staged){buildTime=0;page.classList.remove('awaiting-first-play');page.classList.add('building-stage');page.dataset.buildBeat='0';draw()}},{signal:modeSignal});
  document.addEventListener('preparation:revealed',()=>showResult(true),{signal:modeSignal});
+ document.addEventListener('stats:open',stop,{signal:modeSignal});
+ document.addEventListener('stats:close',()=>showResult(true),{signal:modeSignal});
  function assemble(){
   cancelAnimationFrame(buildRaf);
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,end=MidnightOpening.openingLength(entranceSettings());building=true;buildTime=0;awaitingPlay=false;at=0;stop();page.classList.remove('awaiting-first-play');page.classList.add('building-stage');page.dataset.buildBeat='0';page.inert=true;if(header)header.inert=true;controls();draw();
@@ -313,10 +339,10 @@
    const footfall=draw();trackSteps?.(footfall);
    if(!reduced&&MidnightOpening.floorPropLanded(previousTime,buildTime))globalThis.MidnightAudio?.play('propLanding');
    if(buildTime<end){buildRaf=requestAnimationFrame(tick);return}
-   building=false;buildTime=null;staged=true;try{sessionStorage.setItem('midnight.til.staged',state.id)}catch{}awaitingPlay=true;page.inert=false;if(header)header.inert=false;page.classList.remove('building-stage');page.classList.add('awaiting-first-play');$('demo-panel').hidden=true;caption();controls();draw();$('play').focus({preventScroll:true});
+   building=false;buildTime=null;staged=true;rememberBeat('staged',state.id);awaitingPlay=true;page.inert=false;if(header)header.inert=false;page.classList.remove('building-stage');page.classList.add('awaiting-first-play');$('demo-panel').hidden=true;caption();controls();draw();$('play').focus({preventScroll:true});
   };buildRaf=requestAnimationFrame(tick);
  }
- function markStarted(){startedCases.add(state.id);try{sessionStorage.setItem('midnight.til.started',state.id)}catch{}}
+ function markStarted(){startedCases.add(state.id);rememberBeat('started',state.id)}
  function startGame(){
   if($('start-game').disabled||!preparing)return;if(MidnightPreparation.navigate())return;
   opening=true;$('prep-difficulty').disabled=true;markStarted();

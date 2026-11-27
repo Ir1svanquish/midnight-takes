@@ -9,7 +9,7 @@
  let best=0;
  function say(message){$('readback').textContent=message;$('readback-panel').hidden=!message}
  const wrapReply=()=>reads>=directionLimit?`That's a wrap. All ${directionLimit} directions used. Your final picture is locked.`:"That's a wrap. This is the picture you chose to keep.";
- let seed,round,current,spent=0,words=0,reads=0,takes=0,memory=[],history=[],wrapped=false,last=null,openingSimilarity=0;
+ let seed,roundId,round,current,spent=0,words=0,reads=0,takes=0,memory=[],history=[],wrapped=false,last=null,openingSimilarity=0;
  let pending=false,revision=0,serviceReady=false,before=false,prior=null,workFrom=null,workNext=null,workEntities=[],workProgress=0,lastDraw=0,ghostOpacity=1,chargedRead=false;
  let trackSteps;
  const rating=()=>D.grade(current,round.target,history.reduce((n,h)=>n+(h.status==='applied'?h.cost:0),0),openingSimilarity);
@@ -38,12 +38,14 @@
   onOpacity:alpha=>{ghostOpacity=alpha;if(round)render()},
   onState:phase=>{document.querySelector('.readback').setAttribute('aria-busy',String(trip.busy));if(phase==='waiting')say('The ghost is reading…');if(phase==='working')say('Setting the scene…');if(round){controls();render()}}
  },modeSignal);
- function persist(){try{localStorage.setItem(storage,JSON.stringify({grading,pricing:'late-directions-v5',scoring,scoreUnit:'words',seed,target:round.target,openingSimilarity,current,spent,words,reads,takes,memory,history,wrapped,last,prior}))}catch{}}
+ function persist(){try{localStorage.setItem(storage,JSON.stringify({grading,pricing:'late-directions-v5',scoring,scoreUnit:'words',seed,roundId,draft:prompt.value,target:round.target,openingSimilarity,current,spent,words,reads,takes,memory,history,wrapped,last,prior}))}catch{}}
  function load(){try{
   const raw=localStorage.getItem(storage),v6=localStorage.getItem('midnight.behind-scene.v6'),v5=localStorage.getItem('midnight.behind-scene.v5'),s=JSON.parse(raw||v6||v5||localStorage.getItem('midnight.behind-scene.v4'));
   if(!s||!Number.isInteger(s.seed)||!['spent','reads','takes'].every(k=>Number.isSafeInteger(s[k])&&s[k]>=0))return false;
   const upgraded=D.upgradeState(s.current),target=D.upgradeState(s.target)||(!raw&&!v6&&!v5?D.legacyTarget(s.seed):null);if(!upgraded||!target)return false;
   const reprice=!['refinement-v1','refinement-v2','tiered-words-v3','double-penalty-v4','late-directions-v5'].includes(s.pricing)||s.scoreUnit!=='words',priceChanged=s.pricing!=='late-directions-v5',regrade=s.grading!==grading;seed=s.seed;round={target};current=upgraded;
+  roundId=typeof s.roundId==='string'?s.roundId:'legacy-'+seed;
+  prompt.value=typeof s.draft==='string'?s.draft:'';
   memory=D.context(current,(s.memory||[]).map(r=>({cue:r.cue,before:D.upgradeState(r.before),after:D.upgradeState(r.after)})).filter(r=>r.before&&r.after).slice(-3)).recent;
   history=Array.isArray(s.history)?s.history.filter(h=>h&&typeof h.cue==='string'&&['delta','quality','cost','similarity'].every(k=>Number.isFinite(h[k]))&&typeof h.status==='string'):[];
   prior=D.upgradeState(s.prior);wrapped=s.wrapped===true;let refunded=0;
@@ -75,7 +77,12 @@
   takes=reads;if(reads>=directionLimit)wrapped=true;const h=history.at(-1);
   last=reprice||regrade||priceChanged?{kind:'balance',refund:refunded,delta:0,quality:0,cost:0}:s.last?.kind==='balance'?s.last:h?{delta:h.delta,quality:h.quality,cost:h.cost,kind:'direction'}:null;return true;
  }catch{return false}}
- function create(){seed=crypto.getRandomValues(new Uint32Array(1))[0];round=D.generate(seed);current=copy(round.initial);openingSimilarity=D.grade(current,round.target).similarity;spent=words=reads=takes=0;memory=[];history=[];prior=null;before=false;wrapped=false;last=null;persist()}
+ function create(){
+  const entropy=crypto.getRandomValues(new Uint32Array(4));
+  seed=entropy[0];roundId=entropy.join('-');prompt.value='';
+  round=D.generate(seed);current=copy(round.initial);openingSimilarity=D.grade(current,round.target).similarity;
+  spent=words=reads=takes=0;memory=[];history=[];prior=null;before=false;wrapped=false;last=null;persist();
+ }
  function controls(){
   MidnightPreparation.update({pending});
   $('working-label').textContent=before?'Previous set':'Your set';
@@ -97,6 +104,7 @@
   const r=rating();
   $('similarity').textContent=r.similarity.toFixed(1)+'%';$('score').textContent=points(r.score);
   syncBest(wrapped?r.score:0);
+  if(wrapped)globalThis.MidnightProgress?.record({mode:'bts',id:roundId,attempts:reads,score:r.score/D.scoreRules.unitsPerPoint,similarity:r.similarity});
   $('score-label').textContent=wrapped?'Final score':'Score';
   $('delta').textContent=last?.kind==='balance'?(last.refund?points(last.refund)+' pts refunded':''):last&&(last.cost||last.delta)?signed(last.delta)+' pts · last direction':'';
   $('delta').hidden=!$('delta').textContent;
@@ -117,7 +125,7 @@
   return Stage.composition($('working'),workNext||(before&&prior?prior:current),now/1000,workNext?workFrom:null,workNext?workProgress:1,{ghostOpacity});
  }
  function loop(now){if(modeSignal?.aborted)return;if(!document.hidden&&now-lastDraw>55){render(now);lastDraw=now}requestAnimationFrame(loop)}
- prompt.addEventListener('input',()=>{invalidate();say('');render()});
+ prompt.addEventListener('input',()=>{if(wrapped)return;invalidate();persist();say('');render()});
  $('read-cue').onclick=async()=>{
   if($('read-cue').disabled)return;invalidate();const version=revision,cue=prompt.value,sceneBefore=copy(current),baseline=rating(),recent=copy(memory),cost=D.cueCost(D.countWords(cue),reads);chargedRead=false;pending=true;
   let noChange=false;const entry={cue,status:'reading',reply:'',delta:0,quality:0,cost:0,similarity:baseline.similarity,score:baseline.score};history.push(entry);persist();review();render();
@@ -164,7 +172,7 @@
  modeSignal?.addEventListener('abort',()=>cancelRead(true),{once:true});
  $('before').onclick=()=>{before=!before;review();render()};
  $('wrap').onclick=()=>{if(pending||wrapped)return;before=false;wrapped=true;persist();say(wrapReply());globalThis.MidnightAudio?.play('finish');review();render();$('new-reference').focus?.({preventScroll:true})};
- $('new-reference').onclick=()=>{if(!wrapped||pending)return;invalidate();create();prompt.value='';say('');review();render();prompt.focus?.({preventScroll:true})};
+ $('new-reference').onclick=()=>{if(!wrapped||pending)return;invalidate();create();say('');review();render();prompt.focus?.({preventScroll:true})};
  addEventListener('storage',event=>{if(event.key===bestKey&&event.newValue!==null)syncBest()},{signal:modeSignal});
  prompt.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();if(!$('read-cue').disabled)$('read-cue').click()}});
  async function init(){
