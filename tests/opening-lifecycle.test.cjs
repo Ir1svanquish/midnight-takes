@@ -8,8 +8,8 @@ const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
 // Execute the shipped scripts unchanged. Time, navigation and canvas painting are
 // controlled here so lifecycle events can be tested without a running service.
-async function mount({arrival=false,direct=false,mode='til',staged=false,played=false,started=false,reduced=false,desk=true,finish=null,difficulty='standard',intro='done',tried=false,tutorial=false,local=null,trip=null}={}){
- const internal=tutorial?I.createTutorialCase():I.createCase(17,difficulty);if(finish==='solved')I.testCase(internal,internal.target,'The right rule');if(finish==='exhausted')for(let n=0;n<6;n++)I.testCase(internal,{rules:[]},'Still '+n);if(tried)I.testCase(internal,{rules:[]},'Keep still');
+async function mount({arrival=false,direct=false,mode='til',staged=false,played=false,started=false,reduced=false,desk=true,finish=null,difficulty='standard',seed=17,intro='done',tried=false,tutorial=false,local=null,trip=null}={}){
+ const internal=tutorial?I.createTutorialCase():I.createCase(seed,difficulty);if(finish==='solved')I.testCase(internal,internal.target,'The right rule');if(finish==='exhausted')for(let n=0;n<6;n++)I.testCase(internal,{rules:[]},'Still '+n);if(tried)I.testCase(internal,{rules:[]},'Keep still');
  const current=I.publicCase(internal);current.id='opening-lifecycle-case';const requests=[];
  const storage=new Map(),saved=local??new Map(intro===null?[]:[['midnight.til.intro',intro]]);
  const localStorage={get length(){return saved.size},key:index=>Array.from(saved.keys())[index],getItem:key=>saved.get(key)??null,setItem:(key,value)=>saved.set(key,String(value))};
@@ -569,6 +569,30 @@ test('an existing active Medium round is not replaced by the new introduction',a
  assert.equal(a.el('difficulty').value,'standard');
  assert.equal(a.requests.filter(r=>r.url==='/api/til/new').length,0);
  assert.equal(a.el('lesson-title').textContent,'Watch. Guess. Revise.');
+});
+
+test('flat Rule assist shows brackets for mixed operators and restores them with the draft',async()=>{
+ const options={difficulty:'twisted',seed:6,played:true,started:true};
+ const a=await mount(options),pair=a.el('assist-pair'),form=a.el('rule-assist');
+ const fields=['assist-first','assist-second','assist-third'].map(a.el);
+ const first=a.el('assist-operator-first'),second=a.el('assist-operator-second');
+ const operators=(left,right)=>{first.value=left;second.value=right;form.dispatchEvent({type:'input'})};
+ assert.equal(a.current.assist.layout,'flat');
+ a.el('rule-assist-toggle').click();
+ assert.equal(pair.getAttribute('role'),null);
+ operators('and','');assert.equal(pair.getAttribute('role'),null);
+ fields.forEach((field,i)=>field.value=['Rug spans more than 3 floorboards','Warm lighting','Light on the left'][i]);
+ operators('and','or');
+ assert.equal(pair.getAttribute('role'),'group');
+ assert.deepEqual(pair.children,[fields[0],first,fields[1]]);
+ operators('and','and');assert.equal(pair.getAttribute('role'),null);
+ operators('or','or');assert.equal(pair.getAttribute('role'),null);
+ operators('or','and');assert.equal(pair.getAttribute('role'),'group');
+ const restored=await mount({...options,local:a.saved});
+ assert.equal(restored.el('assist-pair').getAttribute('role'),'group');
+ assert.equal(restored.el('assist-operator-first').value,'or');
+ assert.equal(restored.el('assist-operator-second').value,'and');
+ assert.equal(restored.el('assist-third').value,'Light on the left');
 });
 
 for(const finish of ['solved','exhausted'])test(finish+' starts the next difficulty in place and waits for Play after assembly',async()=>{

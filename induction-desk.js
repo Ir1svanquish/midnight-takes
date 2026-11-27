@@ -19,18 +19,24 @@
  const assistKey=()=>state?'midnight.til.assist.'+state.id:null;
  const assistAnswer=()=>({conditions:assistFields.map(field=>field.value),operators:assistOperators.map(field=>field.value),...(state.timingMatters?{phase:assistPhase.value}:{})});
  function layOutAssist(layout){
-  const [first,second,third]=assistFields,[firstOp,secondOp]=assistOperators,conditions=$('assist-conditions'),order=$('assist-order');
-  order.hidden=layout!=='flat';order.textContent=layout==='flat'?'Apply the operators from top to bottom.':'';
-  if(layout==='flat'){conditions.replaceChildren(first,firstOp,second,secondOp,third);return}
+  const [first,second,third]=assistFields,[firstOp,secondOp]=assistOperators,conditions=$('assist-conditions');
   if(layout==='right'){
-   assistPair.setAttribute('aria-label','Conditions 2 and 3');
    assistPair.replaceChildren(second,secondOp,third);
    conditions.replaceChildren(first,firstOp,assistPair);
   }else{
-   assistPair.setAttribute('aria-label','Conditions 1 and 2');
    assistPair.replaceChildren(first,firstOp,second);
    conditions.replaceChildren(assistPair,secondOp,third);
   }
+ }
+ function showAssistBrackets(operators){
+  const {layout}=state.assist,[first,second]=operators;
+  if(layout==='flat'&&(!first||!second||first===second&&first!=='and-not')){
+   assistPair.removeAttribute('role');
+   assistPair.removeAttribute('aria-label');
+   return;
+  }
+  assistPair.setAttribute('role','group');
+  assistPair.setAttribute('aria-label',layout==='right'?'Evaluate conditions 2 and 3 first':'Evaluate conditions 1 and 2 first');
  }
  function restoreAssist(){
   useAssist=false;
@@ -51,8 +57,14 @@
   });
   assistPhase.value=draft?.phase??'';
   useAssist=draft?.active===true;
+  showAssistBrackets(assistOperators.map(field=>field.value));
  }
- function saveAssist(){writeLocal(assistKey(),JSON.stringify({active:useAssist,...assistAnswer()}));controls()}
+ function saveAssist(){
+  const answer=assistAnswer();
+  showAssistBrackets(answer.operators);
+  writeLocal(assistKey(),JSON.stringify({active:useAssist,...answer}));
+  controls();
+ }
  function savedBeat(beat,id){
   const key='midnight.til.'+beat;
   if(readLocal(key)===id)return true;

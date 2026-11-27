@@ -35,7 +35,7 @@
     <div id="guess-editor">
     <div class="labelrow"><label id="hypothesis-label" for="prompt">Your hypothesis</label><div class="hypothesis-meta"><span id="count">0 words</span><button id="rule-assist-toggle" type="button" aria-expanded="false" aria-controls="rule-assist" hidden>Rule assist</button></div></div>
     <textarea id="prompt" rows="4" maxlength="600" spellcheck="false" placeholder="Push the chair when… Otherwise, keep still." aria-describedby="cue-help" disabled></textarea>
-    <fieldset id="rule-assist" aria-label="Rule assist" aria-describedby="assist-order" hidden disabled>
+    <fieldset id="rule-assist" aria-label="Rule assist" hidden disabled>
      <div id="assist-conditions">
       <div id="assist-pair" class="assist-pair" role="group" aria-label="Conditions 1 and 2">
        <input id="assist-first" list="assist-options" maxlength="120" aria-label="First condition" placeholder="First condition" autocomplete="off">
@@ -45,7 +45,6 @@
       <select id="assist-operator-second" class="assist-link" aria-label="Second operator"><option value="">Choose operator</option><option value="and">AND</option><option value="or">OR</option><option value="and-not" hidden disabled>AND NOT</option></select>
       <input id="assist-third" list="assist-options" maxlength="120" aria-label="Third condition" placeholder="Third condition" autocomplete="off">
      </div>
-     <p id="assist-order" hidden></p>
      <datalist id="assist-options"></datalist>
      <div id="assist-timing" class="assist-timing" hidden>
       <label for="assist-phase">Push timing</label>
