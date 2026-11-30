@@ -12,7 +12,8 @@
  let seed,roundId,round,current,spent=0,words=0,reads=0,takes=0,memory=[],history=[],wrapped=false,last=null,openingSimilarity=0;
  let pending=false,revision=0,serviceReady=false,before=false,prior=null,workFrom=null,workNext=null,workEntities=[],workProgress=0,lastDraw=0,ghostOpacity=1,chargedRead=false;
  let trackSteps;
- const rating=()=>D.grade(current,round.target,history.reduce((n,h)=>n+(h.status==='applied'?h.cost:0),0),openingSimilarity);
+ const totalFees=()=>history.reduce((n,h)=>n+(h.status==='applied'?h.cost:0),0);
+ const rating=()=>D.grade(current,round.target,totalFees(),openingSimilarity);
  const points=n=>(n/D.scoreRules.unitsPerPoint).toLocaleString('en-US',{maximumFractionDigits:1});
  const signed=n=>(n>0?'+':'')+points(n);
  const signedQuality=n=>(n>0?'+':'')+n.toFixed(1)+' pp';
@@ -90,28 +91,30 @@
   $('working').setAttribute('aria-label',(before?'Previous':'Current')+' arrangement on the working stage');
   const n=length(prompt.value),w=D.countWords(prompt.value);$('count').textContent=w+(w===1?' word':' words')+(n>200?' · '+n+' / 240 chars':'');$('count').classList.toggle('over',n>240);
   $('cue-cost').textContent=wrapped?'Round complete':pending&&chargedRead?'Applying · cost locked':n?'If applied: '+points(D.cueCost(w,reads))+' pts':points(D.cueCost(0,reads))+' pts + tiered word cost';
-  $('cue-cost').hidden=!n||wrapped;
-  $('cue-hint').textContent=wrapped?'Round complete':`${Math.max(0,directionLimit-reads)} ${directionLimit-reads===1?'direction':'directions'} left`;
+  $('cue-cost').hidden=!n||wrapped||before;
+  $('cue-hint').textContent=wrapped?'Round complete':before?'Choose Show current to send a direction.':`${Math.max(0,directionLimit-reads)} ${directionLimit-reads===1?'direction':'directions'} left`;
   const locked=pending||wrapped;
-  $('read-cue').disabled=!serviceReady||locked||!prompt.value.trim()||n>240;
+  $('read-cue').disabled=!serviceReady||locked||before||!prompt.value.trim()||n>240;
   $('read-cue').textContent=pending?(trip.phase==='departing'?'Focusing…':trip.phase==='working'?'Setting the scene…':trip.phase==='returning'?'Reforming…':'Reading…'):'Read cue';
   $('cancel').hidden=!pending||chargedRead;prompt.disabled=locked;
   $('new-reference').disabled=!wrapped||pending;$('new-reference').hidden=!wrapped||pending;
-  $('wrap').disabled=locked;$('wrap').textContent=wrapped?'Picture locked':"That's a wrap";
+  $('wrap').disabled=locked||before;$('wrap').textContent=wrapped?'Picture locked':"That's a wrap";
   $('wrap').hidden=wrapped&&!pending;
   $('before').disabled=!prior||pending;$('before').hidden=!prior;$('before').setAttribute('aria-pressed',String(before));$('before').textContent=before?'Show current':'Show previous';
  }
  function invalidate(){revision++;workNext=workFrom=null;workEntities=[];globalThis.MidnightAudio?.setChairMoving?.(false);trip.cancel();pending=false;before=false;controls()}
  function review(){
   const r=rating();
-  $('similarity').textContent=r.similarity.toFixed(1)+'%';$('score').textContent=points(r.score);
+  const preview=before?D.grade(prior,round.target,totalFees()-(history.findLast(h=>h.status==='applied')?.cost??0),openingSimilarity):r;
+  $('similarity-label').textContent=before?'Previous similarity':'Similarity';
+  $('similarity').textContent=preview.similarity.toFixed(1)+'%';$('score').textContent=points(preview.score);
   syncBest(wrapped?r.score:0);
   if(wrapped)globalThis.MidnightProgress?.record({mode:'bts',id:roundId,attempts:reads,score:r.score/D.scoreRules.unitsPerPoint,similarity:r.similarity});
-  $('score-label').textContent=wrapped?'Final score':'Score';
+  $('score-label').textContent=before?'Previous score':wrapped?'Final score':'Score';
   const refund=$('delta-refund'),delta=$('delta');
-  refund.hidden=!(last?.kind==='balance'&&last.refund);
+  refund.hidden=before||!(last?.kind==='balance'&&last.refund);
   refund.textContent=refund.hidden?'':points(last.refund)+' pts refunded';
-  delta.hidden=!(last?.kind==='direction'&&(last.cost||last.delta));
+  delta.hidden=before||!(last?.kind==='direction'&&(last.cost||last.delta));
   if(!delta.hidden){
    $('delta-quality').textContent=signedQuality(last.quality);
    $('delta-fee').textContent=points(last.cost)+' pts';
@@ -135,7 +138,7 @@
   return Stage.composition($('working'),workNext||(before&&prior?prior:current),now/1000,workNext?workFrom:null,workNext?workProgress:1,{ghostOpacity});
  }
  function loop(now){if(modeSignal?.aborted)return;if(!document.hidden&&now-lastDraw>55){render(now);lastDraw=now}requestAnimationFrame(loop)}
- prompt.addEventListener('input',()=>{if(wrapped)return;invalidate();persist();say('');render()});
+ prompt.addEventListener('input',()=>{if(wrapped||pending)return;controls();persist();say('');render()});
  $('read-cue').onclick=async()=>{
   if($('read-cue').disabled)return;invalidate();const version=revision,cue=prompt.value,sceneBefore=copy(current),baseline=rating(),recent=copy(memory),cost=D.cueCost(D.countWords(cue),reads);chargedRead=false;pending=true;
   let noChange=false;const entry={cue,status:'reading',reply:'',delta:0,quality:0,cost:0,similarity:baseline.similarity,score:baseline.score};history.push(entry);persist();review();render();
@@ -180,8 +183,8 @@
  $('cancel').onclick=()=>cancelRead();
  addEventListener('pagehide',()=>cancelRead(true),{signal:modeSignal});
  modeSignal?.addEventListener('abort',()=>cancelRead(true),{once:true});
- $('before').onclick=()=>{before=!before;review();render()};
- $('wrap').onclick=()=>{if(pending||wrapped)return;before=false;wrapped=true;persist();say(wrapReply());globalThis.MidnightAudio?.play('finish');review();render();$('new-reference').focus?.({preventScroll:true})};
+ $('before').onclick=()=>{if(!prior||pending)return;before=!before;review();render()};
+ $('wrap').onclick=()=>{if(pending||wrapped||before)return;wrapped=true;persist();say(wrapReply());globalThis.MidnightAudio?.play('finish');review();render();$('new-reference').focus?.({preventScroll:true})};
  $('new-reference').onclick=()=>{if(!wrapped||pending)return;invalidate();create();say('');review();render();prompt.focus?.({preventScroll:true})};
  addEventListener('storage',event=>{if(event.key===bestKey&&event.newValue!==null)syncBest()},{signal:modeSignal});
  prompt.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();if(!$('read-cue').disabled)$('read-cue').click()}});

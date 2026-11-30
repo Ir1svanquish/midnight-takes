@@ -199,6 +199,20 @@ test('a previously tested hypothesis cannot spend another guess just by changing
  assert.deepEqual((await submit('Second wording',1)).body,{unclear:true,reason:'unchanged-rule'});
  assert.equal((await f.request('GET','/api/til',player)).body.case.attempts.length,1);
 });
+test('distributing an equivalent hypothesis is free, but changing a condition spends a guess',async t=>{
+ const I=require('../induction.js'),stored=new Map();
+ const warm={field:'lightTemperature',is:'warm'},left={field:'exitDirection',is:'left'};
+ const long={field:'rugLength',op:'gt',value:3},longer={...long,value:4};
+ const guesses=[{all:[left,{any:[warm,long]}]},{any:[{all:[left,warm]},{all:[left,long]}]},{any:[{all:[left,warm]},{all:[left,longer]}]}];
+ let next=0;
+ const f=await fixture(t,async()=>({policy:{rules:[{when:guesses[next++]}]}}),{caseStore:stored});
+ const player=await f.session(),id=player.split('=')[1].split('.')[0],round=I.createCase(55,'twisted');
+ round.until=Date.now()+60000;stored.set(id,round);
+ const submit=(cue,attempt)=>f.post(player,{scene:'induction',cue,caseId:round.id,attempt});
+ assert.equal((await submit('First grouping',0)).body.case.attempts.length,1);
+ assert.deepEqual((await submit('Same grouping expanded',1)).body,{unclear:true,reason:'unchanged-rule'});
+ assert.equal((await submit('Revised rug range',1)).body.case.attempts.length,2);
+});
 test('Hard assist applies left, right and flat layouts without a model call for listed conditions',async t=>{
  const I=require('../induction.js'),stored=new Map(),seen=[];
  const f=await fixture(t,async(...args)=>{seen.push(args);throw Error('Unexpected model call')},{caseStore:stored});

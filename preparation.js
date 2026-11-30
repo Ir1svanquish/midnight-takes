@@ -388,7 +388,6 @@ window.MidnightResults={
   const reopen=document.getElementById('round-results');
   dialog.insertAdjacentHTML('afterbegin',`
    <div class="poster-sheet">
-    <div class="poster-cover" role="img"></div>
     <div class="poster-report">
      <div class="poster-details">
      <div class="poster-summary"><p class="poster-mode"></p><h2 id="poster-title" tabindex="-1"></h2></div>
@@ -408,6 +407,7 @@ window.MidnightResults={
      <div class="poster-continue"></div>
      <button class="poster-review" type="button"></button>
     </div>
+    <div class="poster-cover" role="img"></div>
    </div>`);
   const $=selector=>dialog.querySelector(selector);
   const heading=$('#poster-title'),review=$('.poster-review');

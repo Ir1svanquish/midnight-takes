@@ -39,6 +39,30 @@
   const rules=p.rules.map(r=>JSON.stringify([temporal?(r.phase??'before'):'push',expressionKey(r.when,rugSpansFor({halfRugs}))]));
   return JSON.stringify([...new Set(rules)].sort());
  }
+ function equivalentHypotheses(first,second,temporal,halfRugs){
+  if(hypothesisKey(first,temporal,halfRugs)===hypothesisKey(second,temporal,halfRugs))return true;
+  const groups=new Set([...first.rules,...second.rules].flatMap(rule=>atoms(rule.when).map(atom=>conditionGroup(atom.field))));
+  const domains=Array.from(groups,group=>conditionValues(group,halfRugs));
+  const outcome=(policy,facts)=>{
+   let after=false;
+   for(const rule of policy.rules){
+    if(!evaluate(rule.when,facts))continue;
+    if(!temporal||rule.phase!=='after')return 'push';
+    after=true;
+   }
+   return after?'after':'still';
+  };
+  // Compare all supported values of the clues used by either rule, including linked clues.
+  const facts={};
+  function agree(index){
+   if(index===domains.length)return outcome(first,facts)===outcome(second,facts);
+   return domains[index].every(values=>{
+    Object.assign(facts,values);
+    return agree(index+1);
+   });
+  }
+  return agree(0);
+ }
  function facts(t){
   const s=t.set,lightColor=Object.entries(colors).sort((a,b)=>distance(a[1],s.light.color)-distance(b[1],s.light.color))[0][0];
   const values={lightColor,lightTemperature:lightTemperature(lightColor),lightSide:s.light.x<.5?'left':'right',rugLength:s.rug.span,exitDirection:t.departure?.direction,actorDepth:s.pumpkin.y>.5?'front':'back',largePumpkinDepth:s.largePumpkin.y>.5?'front':'back',mediumPumpkinDepth:s.mediumPumpkin.y>.5?'front':'back',smallPumpkinDepth:s.smallPumpkin.y>.5?'front':'back',largeAheadOfSmall:s.largePumpkin.y>s.smallPumpkin.y};
@@ -679,6 +703,6 @@
   });
   return {id:c.id,difficulty:c.difficulty,demos:c.demos,attempts,solved:c.solved,exhausted,limit,rank,...(previousPumpkinRules(c)?{previousPumpkinRules:true}:{}),...(timed?{timingMatters:true}:{}),...(assist?{assist}:{}),...(c.tutorial?{tutorial:true}:{}),...(reveal?{answer:describe(c.target),answerNote:answerNote(c.target.rules[0])}:{})};
  }
- const api={validPolicy,hypothesisKey,fire,matches,judgesTiming,fingerprint,createCase,createTutorialCase,testCase,publicCase,previousPumpkinRules,describe,assistAtom,assistHypothesis,scenarios,facts,atoms,sceneClear,pushTime,needsComparison,simpleColorPolicy,simpleExitPolicy,simplePumpkinOrderPolicy,simpleSceneryPolicy,normalizeLightCue,normalizeSceneryCue};
+ const api={validPolicy,hypothesisKey,equivalentHypotheses,fire,matches,judgesTiming,fingerprint,createCase,createTutorialCase,testCase,publicCase,previousPumpkinRules,describe,assistAtom,assistHypothesis,scenarios,facts,atoms,sceneClear,pushTime,needsComparison,simpleColorPolicy,simpleExitPolicy,simplePumpkinOrderPolicy,simpleSceneryPolicy,normalizeLightCue,normalizeSceneryCue};
  if(typeof module!=='undefined')module.exports=api;root.MidnightInduction=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

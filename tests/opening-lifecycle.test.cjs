@@ -21,6 +21,7 @@ async function mount({arrival=false,direct=false,mode='til',staged=false,played=
  function element(id=''){
   const events=new Map(),classes=new Set(),attributes=new Map();
   const e={id,value:'',textContent:'',innerHTML:'',hidden:false,disabled:false,inert:false,open:false,dataset:{},children:[],parentElement:null,
+   get lastElementChild(){return this.children.at(-1)??null},
    classList:{add(...names){names.forEach(n=>classes.add(n))},remove(...names){names.forEach(n=>classes.delete(n))},contains:n=>classes.has(n),toggle(n,value){const on=value===undefined?!classes.has(n):!!value;on?classes.add(n):classes.delete(n);return on}},
    setAttribute:(name,value)=>attributes.set(name,String(value)),getAttribute:name=>attributes.get(name)??null,removeAttribute:name=>attributes.delete(name),
    append(...children){for(const child of children){child.parentElement=this;this.children.push(child)}},prepend(child){child.parentElement=this;this.children.unshift(child)},
@@ -106,6 +107,22 @@ test('Hard demonstration badges only say Push or Still',async()=>{
  const badges=a.el('demos').children.map(card=>card.children[0].children[1]);
  assert.deepEqual(new Set(badges.map(badge=>badge.children[1].textContent)),new Set(['Push','Still']));
  assert.ok(badges.every(badge=>!/before|after/.test(badge.getAttribute('aria-label'))));
+});
+
+test('take navigation stays within its reel and restores the example ghost',async()=>{
+ const a=await mount({played:true,started:true,tried:true,reduced:true});
+ const next=a.el('next-take'),previous=a.el('previous-take'),position=a.el('take-position');
+ assert.equal(a.el('take-navigation').hidden,false);
+ a.el('tests').children[0].click();
+ assert.equal(previous.disabled,true);assert.equal(position.textContent,'Take 1 / 5');
+ a.el('your-action').click();
+ next.click();
+ assert.equal(position.textContent,'Take 2 / 5');assert.equal(a.el('film-role').textContent,'Example ghost');
+ for(let i=0;i<4;i++)next.click();
+ assert.equal(next.disabled,true);assert.equal(position.textContent,'Take 5 / 5');
+ a.el('demos').children[1].click();
+ assert.equal(position.textContent,'Example 2 / 3');
+ previous.click();assert.equal(previous.disabled,true);assert.equal(position.textContent,'Example 1 / 3');
 });
 
 test('reopening the browser restores a playing round and its draft from local storage',async()=>{
@@ -625,6 +642,7 @@ test('Rule assist leaves operator choices independent, keeps brackets fixed and 
   assert.equal(cool.getAttribute('role'),'option');
   assert.equal(cool.textContent,'Cool lighting');
   assert.equal(cool.disabled,true);
+  assert.equal(cool.getAttribute('aria-description'),'Cannot match');
   cool.click();
   assert.equal(a.el('assist-second').value,'');
   assert.equal(option('Light on the left').disabled,false);
@@ -639,6 +657,7 @@ test('Rule assist leaves operator choices independent, keeps brackets fixed and 
   input(first,'or');
   assert.equal(option('Rug spans less than 3 floorboards').disabled,false);
   assert.equal(option('Rug spans less than 4 floorboards').disabled,true);
+  assert.equal(option('Rug spans less than 4 floorboards').lastElementChild.textContent,'Would always match');
   input(first,'and');
   input(second,secondChoice);
   const restored=await mount({...options,local:a.saved});
@@ -657,6 +676,7 @@ test('Rule assist disables a selected condition in other boxes and flags a typed
  input('assist-first','Warm lighting');
  assert.equal(warmOption('first').disabled,false);
  assert.equal(warmOption('second').disabled,true);
+ assert.equal(warmOption('second').getAttribute('aria-description'),'Already selected');
  assert.equal(warmOption('third').disabled,true);
  warmOption('second').click();
  assert.equal(a.el('assist-second').value,'');

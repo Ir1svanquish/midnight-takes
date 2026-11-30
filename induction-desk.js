@@ -7,6 +7,7 @@
  const assistOperators=['assist-operator-first','assist-operator-second'].map($),assistPair=$('assist-pair');
  const assistSlots=['first','second','third'];
  const assistClauses=assistSlots.map(name=>$('assist-clause-'+name)),assistLists=assistSlots.map(name=>$('assist-options-'+name));
+ const previousTake=$('previous-take'),nextTake=$('next-take'),takePosition=$('take-position');
  const labels={first:'First call · Easy',standard:'Mixed details · Medium',twisted:'Exit cues · Hard'};
  const results=MidnightResults.mount(modeSignal,$('replay-rule'));
  let shownResult;
@@ -65,7 +66,14 @@
    const otherConditions=choices.filter(Boolean);
    for(const option of list.children){
     choices[index]=option.value.toLowerCase();
-    option.disabled=otherConditions.includes(choices[index])||otherChoicesCanMatch&&!canMatch(choices)||otherChoicesAreConditional&&coversEveryValue(choices);
+    const reason=otherConditions.includes(choices[index])?'Already selected':
+     otherChoicesCanMatch&&!canMatch(choices)?'Cannot match':
+     otherChoicesAreConditional&&coversEveryValue(choices)?'Would always match':'';
+    option.disabled=Boolean(reason);
+    const note=option.lastElementChild;
+    note.textContent=reason;
+    note.hidden=!reason;
+    if(reason)option.setAttribute('aria-description',reason);else option.removeAttribute('aria-description');
    }
    if(duplicateSlots[index]||impossible&&otherChoicesCanMatch||unconditional&&otherChoicesAreConditional)assistFields[index].setAttribute('aria-invalid','true');
    else assistFields[index].removeAttribute('aria-invalid');
@@ -122,7 +130,8 @@
    list.replaceChildren(...state.assist.suggestions.map((label,position)=>{
     const option=document.createElement('button');
     option.type='button';option.tabIndex=-1;option.id=list.id+'-'+position;
-    option.setAttribute('role','option');option.value=option.textContent=label;
+    option.setAttribute('role','option');option.setAttribute('aria-label',label);option.value=option.textContent=label;
+    const note=document.createElement('span');note.className='assist-option-note';note.hidden=true;option.append(note);
     option.onclick=()=>{
      const field=assistFields[index];field.value=label;
      closeAssistList(index);field.focus();saveAssist();
@@ -316,6 +325,12 @@
   $('round-results').hidden=!finished;results.busy(changingRound);
   $('reconnect').disabled=locked;
   for(const id of ['play','scrub','replay','your-action','example-action'])$(id).disabled=!state||locked||awaitingPlay&&id!=='play';
+  const total=group==='demo'?state?.demos.length:batch?.takes.length;
+  $('take-navigation').hidden=!roundRevealed||!total;
+  previousTake.disabled=locked||!total||index===0;
+  nextTake.disabled=locked||!total||index>=total-1;
+  const position=total?`${group==='demo'?'Example':'Take'} ${index+1} / ${total}`:'';
+  if(takePosition.textContent!==position)takePosition.textContent=position;
   document.querySelectorAll('.film-card,.hypothesis-history button').forEach(b=>b.disabled=locked);
   guide();showResult(true);
  }
@@ -363,6 +378,13 @@
   stop();group=nextGroup;index=nextIndex;example=true;at=0;
   const t=take();duration=MidnightDirector.inductionTimeline(t).duration;caption();draw();renderCards();controls();if(auto&&!matchMedia('(prefers-reduced-motion: reduce)').matches)play();
  }
+ function stepTake(offset){
+  const next=index+offset;
+  if(group==='demo')openExample(next);
+  select(group,next);
+ }
+ previousTake.onclick=()=>{if(!previousTake.disabled)stepTake(-1)};
+ nextTake.onclick=()=>{if(!nextTake.disabled)stepTake(1)};
  $('lesson-review').onclick=()=>{
   const latest=state?.attempts.at(-1),miss=latest?.takes.findIndex(t=>!t.ok);
   if(miss===undefined||miss<0)return;

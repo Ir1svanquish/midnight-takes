@@ -175,8 +175,8 @@ function makeServer(reader,endpoint='http://127.0.0.1:8767',options={}){
      if(scene==='induction'&&!result.unclear){
       if(controller.signal.aborted||cases.get(player)?.id!==inductionCase.id)throw failure('STALE_CASE','This case changed while the cue was being read. Reload to continue.',409);
       if(!I.previousPumpkinRules(inductionCase)&&result.policy.rules.some(rule=>I.atoms(rule.when).some(atom=>atom.field==='largeAheadOfSmall')))return json(200,{unclear:true,reason:'pumpkin-relative-depth'});
-      const temporal=I.judgesTiming(inductionCase),halfRugs=inductionCase.halfRugs,key=I.hypothesisKey(result.policy,temporal,halfRugs);
-      if(inductionCase.attempts.some(a=>I.validPolicy(a.policy)&&I.hypothesisKey(a.policy,temporal,halfRugs)===key))return json(200,{unclear:true,reason:'unchanged-rule'});
+      const temporal=I.judgesTiming(inductionCase),halfRugs=inductionCase.halfRugs;
+      if(inductionCase.attempts.some(a=>I.validPolicy(a.policy)&&I.equivalentHypotheses(a.policy,result.policy,temporal,halfRugs)))return json(200,{unclear:true,reason:'unchanged-rule'});
       I.testCase(inductionCase,result.policy,cue);inductionCase.until=Date.now()+21600000;
       cases.set(player,inductionCase);
       return json(200,{case:I.publicCase(inductionCase)});

@@ -91,7 +91,16 @@ test('an applied direction shows its fee and similarity change even at zero scor
  assert.equal(a.el('delta-fee').textContent,(entry.cost/10).toString()+' pts');
  assert.equal(a.el('delta-net').textContent,'0 pts');
  a.el('before').onclick();assert.equal(a.el('working')['aria-label'],'Previous arrangement on the working stage');
+ assert.equal(a.el('similarity-label').textContent,'Previous similarity');
+ assert.equal(a.el('similarity').textContent,rank(s.current).toFixed(1)+'%');
+ assert.equal(a.el('delta').hidden,true);
+ await a.cue('A new draft');
+ assert.equal(a.el('read-cue').disabled,true);assert.equal(a.el('wrap').disabled,true);
+ assert.equal(a.state().history.length,1);
+ assert.equal(a.el('working')['aria-label'],'Previous arrangement on the working stage');
  a.el('before').onclick();assert.equal(a.el('working')['aria-label'],'Current arrangement on the working stage');
+ assert.equal(a.el('similarity').textContent,rank(a.state().current).toFixed(1)+'%');
+ assert.equal(a.el('read-cue').disabled,false);assert.equal(a.el('wrap').disabled,false);
 });
 
 test('depth rendering upgrade preserves the actual old pictures and already paid directions',async()=>{

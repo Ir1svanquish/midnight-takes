@@ -16,6 +16,11 @@
    <div class="transport"><button id="play" disabled aria-label="Play or pause">Play</button><time id="clock">0.0s</time><input id="scrub" type="range" min="0" max="1000" value="0" disabled aria-label="Replay position"><button id="replay" disabled>Replay</button></div>
    <p id="film-caption" class="film-caption" role="status">Loading the film…</p>
    <div id="compare-actions" class="compare-actions" hidden><button id="example-action" aria-pressed="true">Example ghost</button><button id="your-action" aria-pressed="false">Your cue</button></div>
+   <nav id="take-navigation" class="take-navigation" aria-label="Take navigation" hidden>
+    <button id="previous-take" type="button" aria-label="Previous take">← Prev</button>
+    <span id="take-position" role="status"></span>
+    <button id="next-take" type="button" aria-label="Next take">Next →</button>
+   </nav>
   </section>
   <section class="console" aria-label="Rule desk">
    <section id="replay-rule" class="rule-note replay-rule" aria-labelledby="replay-rule-title" hidden><h2 id="replay-rule-title" tabindex="-1">The hidden rule</h2><div class="rule-note-body"></div></section>
