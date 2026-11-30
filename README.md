@@ -15,7 +15,7 @@ Watch three rehearsal takes. In one, the chair slides across the floor. In anoth
 
 Write your rule in English and try it on five unseen scenes. When a take goes wrong, replay your version and the example to see what your cue missed. You have **six guesses** to match all five in one go. The first round walks you through an Easy case. Solve a case sooner to earn more stars.
 
-Easy uses one condition. Medium links two with AND or OR. Hard uses three, including the actor's exit direction, and may group them. Each test compares whether the chair moves or stays still.
+Easy uses one condition. Medium links two with AND or OR. Hard draws three from the full clue pool and may group them. Each test compares whether the chair moves or stays still.
 
 ## Behind the Scene
 

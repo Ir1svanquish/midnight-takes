@@ -11,10 +11,10 @@ async function fixture(t,reader,options={}){
 }
 const cue='Wait for the bell.',policy={on:'bell',delay:0,only:'all'};
 async function wrongExitRound(t){
+ const I=require('../induction.js'),round=I.createCase(9,'twisted');
  const cases=new Map();let calls=0;
  const caseStore={get(id){return cases.get(id)},set(id,value){cases.set(id,value)},prune(){}};
  const f=await fixture(t,async()=>{
-  const I=require('../induction.js'),round=[...cases.values()][0];
   const exit=I.atoms(round.target.rules[0].when).find(a=>a.field==='exitDirection');
   const wrongSide={field:'exitDirection',is:exit.is==='left'?'right':'left'};
   const clauses=[
@@ -24,7 +24,9 @@ async function wrongExitRound(t){
   ];
   return {policy:{rules:[{when:clauses[calls++]}]}};
  },{caseStore});
- const player=await f.session(),c=(await f.request('POST','/api/til/new',player,{difficulty:'twisted'})).body.case;
+ const player=await f.session(),id=player.split('=')[1].split('.')[0];
+ round.id='wrong-exit-round';round.until=Date.now()+60000;cases.set(id,round);
+ const c=(await f.request('GET','/api/til',player)).body.case;
  return {f,player,c,calls:()=>calls};
 }
 test('a durable case store preserves the tutorial and a prior guess across service instances',async t=>{
@@ -217,12 +219,12 @@ test('Hard assist applies left, right and flat layouts without a model call for 
  const I=require('../induction.js'),stored=new Map(),seen=[];
  const f=await fixture(t,async(...args)=>{seen.push(args);throw Error('Unexpected model call')},{caseStore:stored});
  for(const [seed,layout,conditions,operators] of [
-  [0,'flat',['Rug spans more than 3 floorboards','Large floor pumpkin is right of the small floor pumpkin','Actor exits right'],['or','or']],
-  [2,'left',['Rug spans more than 2 floorboards','Light on the right','Actor exits left'],['and','or']],
-  [3,'left',['Rug spans more than 2 floorboards','Cool lighting','Actor exits right'],['or','and']],
-  [4,'right',['Actor exits right','Large floor pumpkin at the back','Rug spans more than 3 floorboards'],['and','or']],
-  [6,'flat',['Actor exits left','Rug spans less than 3 floorboards','Large floor pumpkin is left of the medium floor pumpkin'],['and','and']],
-  [10,'right',['Actor exits left','Rug spans less than 3 floorboards','Medium floor pumpkin at the front'],['or','and']]
+  [0,'flat',['Large floor pumpkin at the back','Cool lighting','Actor initially at the front'],['or','or']],
+  [2,'left',['Actor initially at the back','Light on the left','Medium floor pumpkin at the back'],['and','or']],
+  [3,'left',['Actor initially at the back','Rug spans more than 3 floorboards','Warm lighting'],['or','and']],
+  [4,'right',['Light on the left','Large floor pumpkin at the back','Rug spans less than 4 floorboards'],['and','or']],
+  [6,'flat',['Medium floor pumpkin at the back','Large floor pumpkin is left of the medium floor pumpkin','Actor exits left'],['and','and']],
+  [10,'right',['Rug spans less than 4 floorboards','Actor initially at the front','Light on the right'],['or','and']]
  ]){
   const player=await f.session(),id=player.split('=')[1].split('.')[0],round=I.createCase(seed,'twisted');
   round.until=Date.now()+60000;stored.set(id,round);
@@ -240,8 +242,8 @@ test('Hard assist applies left, right and flat layouts without a model call for 
   assert.equal(reply.body.case.attempts[0].trainingPassed,3);
   assert.equal(I.hypothesisKey(round.attempts[0].policy,false),I.hypothesisKey(round.target,false));
   if(seed===4){
-   assert.match(reply.body.case.attempts[0].readback,/if actor exiting right and \(large floor pumpkin at the back or the rug spans more than 3 floorboards\)/);
-   assert.deepEqual(reply.body.case.answerNote.conditions,['The actor exits right','Either the large floor pumpkin is in the back half of the stage or the rug spans more than 3 floorboards']);
+   assert.match(reply.body.case.attempts[0].readback,/if light on the left and \(large floor pumpkin at the back or the rug spans less than 4 floorboards\)/);
+   assert.deepEqual(reply.body.case.answerNote.conditions,['The light is on the left','Either the large floor pumpkin is in the back half of the stage or the rug spans less than 4 floorboards']);
   }
   if(layout==='flat'){
    assert.doesNotMatch(reply.body.case.attempts[0].cue,/[()]/);
@@ -277,7 +279,7 @@ test('Hard assist tests operator guesses even when their pattern differs from th
 test('Hard assist rejects real conflicts for free and accepts a compatible 3.5-board band',async t=>{
  const I=require('../induction.js'),stored=new Map();let reads=0;
  const f=await fixture(t,async()=>{reads++;return {policy:{rules:[{when:{field:'lightColor',is:'ice'}}]}}},{caseStore:stored});
- const player=await f.session(),id=player.split('=')[1].split('.')[0],round=I.createCase(12,'twisted');
+ const player=await f.session(),id=player.split('=')[1].split('.')[0],round=I.createCase(61,'twisted');
  round.id='half-board-round';round.until=Date.now()+60000;stored.set(id,round);
  const {body:{case:c}}=await f.request('GET','/api/til',player);
  const testRule=conditions=>f.post(player,{scene:'induction',assist:{conditions,operators:['and','and'],layout:'flat'},caseId:c.id,attempt:0});
@@ -290,7 +292,7 @@ test('Hard assist rejects real conflicts for free and accepts a compatible 3.5-b
  ];
  for(const conditions of conflicts)assert.deepEqual((await testRule(conditions)).body,{unclear:true,reason:'assist-conflict',cached:false});
  assert.equal(reads,1);
- const answer=await testRule(['Rug spans more than 3 floorboards','Rug spans less than 4 floorboards','Actor exits left']);
+ const answer=await testRule(['Rug spans more than 3 floorboards','Rug spans less than 4 floorboards','Warm lighting']);
  assert.equal(answer.body.case.attempts.length,1);
  const [attempt]=answer.body.case.attempts;
  assert.equal(attempt.passed,5);
@@ -334,24 +336,24 @@ test('Hard assist refuses duplicate conditions without spending a guess',async t
 test('Hard assist reads a typed slot alone and refuses a compound reading for that slot',async t=>{
  const I=require('../induction.js'),stored=new Map(),seen=[];
  let split=true;
- const rug={field:'rugLength',op:'gt',value:2},cool={field:'lightTemperature',is:'cool'};
+ const rug={field:'rugLength',op:'gt',value:3},warm={field:'lightTemperature',is:'warm'};
  const f=await fixture(t,async(scene,cue)=>{
-  seen.push([scene,cue]);return {policy:{rules:[{when:split?{all:[rug,cool]}:rug}]}};
+  seen.push([scene,cue]);return {policy:{rules:[{when:split?{all:[rug,warm]}:rug}]}};
  },{caseStore:stored});
  const player=await f.session(),id=player.split('=')[1].split('.')[0],round=I.createCase(3,'twisted');
  delete round.assistLayout;
  round.until=Date.now()+60000;stored.set(id,round);
  assert.equal((await f.request('GET','/api/til',player)).body.case.assist.layout,'left');
  const data={scene:'induction',caseId:round.id,attempt:0,assist:{
-  conditions:['The rug takes up over two boards','Cool lighting','Actor exits right'],operators:['or','and']
+  conditions:['The rug takes up over three boards','Actor initially at the back','Warm lighting'],operators:['or','and']
  }};
  const rejected=await f.post(player,data);
  assert.deepEqual(rejected.body,{unclear:true,reason:'assist-slot-1',cached:false});
  assert.equal(round.attempts.length,0);
  split=false;const answer=await f.post(player,data);
  assert.equal(answer.body.case.attempts[0].passed,5);
- assert.match(answer.body.case.attempts[0].cue,/takes up over two boards/);
- assert.deepEqual(seen,Array(2).fill(['induction','Push the chair if The rug takes up over two boards. Otherwise, keep still.']));
+ assert.match(answer.body.case.attempts[0].cue,/takes up over three boards/);
+ assert.deepEqual(seen,Array(2).fill(['induction','Push the chair if The rug takes up over three boards. Otherwise, keep still.']));
 });
 test('an incomplete Hard assist and assist on Medium leave the guess budget alone',async t=>{
  const f=await fixture(t,async()=>{throw Error('Unexpected model call')});

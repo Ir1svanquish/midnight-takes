@@ -8,11 +8,11 @@
  const assistSlots=['first','second','third'];
  const assistClauses=assistSlots.map(name=>$('assist-clause-'+name)),assistLists=assistSlots.map(name=>$('assist-options-'+name));
  const previousTake=$('previous-take'),nextTake=$('next-take'),takePosition=$('take-position');
- const labels={first:'First call · Easy',standard:'Mixed details · Medium',twisted:'Exit cues · Hard'};
+ const labels={first:'First call · Easy',standard:'Mixed details · Medium',twisted:'Layered clues · Hard'};
  const difficultyNotes={
   first:'One condition decides whether the chair moves.',
   standard:'Two conditions linked by AND or OR.',
-  twisted:'Three conditions, including which way the actor exits. Conditions can be grouped.'
+  twisted:'Three conditions drawn at random. Conditions can be grouped.'
  };
  const results=MidnightResults.mount(modeSignal,$('replay-rule'));
  let shownResult;
@@ -210,7 +210,7 @@
  function prepareRound(){
   $('prep-difficulty').value=state.difficulty;
   $('prep-level-note').textContent=guided()?'Learn to write and revise a rule in your first round. Finish it to unlock Medium and Hard.':
-   state.timingMatters&&state.difficulty==='twisted'?'Three conditions, including exit direction. This older round also checks push timing.':difficultyNotes[state.difficulty];
+   state.timingMatters&&state.difficulty==='twisted'?'Three conditions. This older round also checks push timing.':difficultyNotes[state.difficulty];
   if(preparing){stop();if(!prep.open)MidnightPreparation.show()}
  }
  const watched=new Set(),openedExamples=new Set();let lastSaved='';

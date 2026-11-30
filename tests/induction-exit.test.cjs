@@ -25,37 +25,39 @@ test('exit direction judges the side the actor leaves from, even when his openin
  assert.equal(I.fire(rule({field:'exitDirection',is:'left'}),t),null);
  assert.ok(!I.validPolicy(rule(true,'during')));assert.ok(!I.validPolicy({rules:[{when:true,phase:'after',delay:3}]}));
 });
-test('each difficulty can use the exit side and new rounds only score push or still',()=>{
- const times=new Set(),sides=new Set(),directionCases=new Set(),layouts=new Set();
+test('each difficulty can use or omit exit direction and new rounds only score push or still',()=>{
+ const times=new Set(),sides=new Set(),directionCases=new Set(),otherCases=new Set(),layouts=new Set();
  for(const difficulty of ['first','standard','twisted'])for(let seed=1;seed<=35;seed++){
   const c=I.createCase(seed,difficulty),hard=difficulty==='twisted',atoms=I.atoms(c.target.rules[0].when);
   const exits=atoms.filter(a=>a.field==='exitDirection').length;
   assert.equal(atoms.some(a=>a.field==='actorFacing'),false);
-  if(exits)directionCases.add(difficulty);
-  assert.ok(hard?exits===1:exits<=1);
+  if(exits)directionCases.add(difficulty);else otherCases.add(difficulty);
+  assert.ok(exits<=1);
   assert.equal(c.target.rules[0].phase,undefined);
   assert.doesNotMatch(I.describe(c.target),/\band not\b/);
   assert.equal(atoms.length,difficulty==='first'?1:difficulty==='standard'?2:3);
   for(const t of c.demos){assert.ok(t.departure);assert.equal(!!t.temporal,false);times.add(D.inductionTimeline(t).exitAt);sides.add(t.departure.direction);}
   if(hard){
-   assert.equal(new Set(c.demos.map(t=>t.departure.direction)).size,2);
    layouts.add(c.assistLayout);
    const when=c.target.rules[0].when;
    assert.equal(c.assistLayout==='flat',(when.all??when.any).length===3);
   }
  }
  assert.deepEqual(directionCases,new Set(['first','standard','twisted']));
+ assert.deepEqual(otherCases,new Set(['first','standard','twisted']));
  assert.deepEqual(layouts,new Set(['left','right','flat']));
  assert.ok(times.size>30);assert.equal(sides.size,2);
 });
 test('Hard generates both operators in each layout, narrow rug bands and disjoint rug alternatives',()=>{
- const forms=new Set(),bands=new Set(),gaps=new Set();
+ const forms=new Set(),bands=new Set(),gaps=new Set(),fields=new Set(),rugPartners=new Set();
  for(let seed=0;seed<90;seed++){
   const c=I.createCase(seed,'twisted'),when=c.target.rules[0].when;
   const outer=when.all?'and':'or',children=when.all??when.any;
   forms.add(c.assistLayout+':'+outer);
-  const rug=I.atoms(when).filter(a=>a.field==='rugLength');
+  const atoms=I.atoms(when),rug=atoms.filter(a=>a.field==='rugLength');
+  for(const a of atoms)fields.add(a.field);
   if(rug.length===2){
+   rugPartners.add(atoms.find(a=>a.field!=='rugLength').field);
    const longer=rug.find(a=>a.op==='gt').value,shorter=rug.find(a=>a.op==='lt').value;
    if(longer<shorter){
     bands.add(longer+':'+shorter);
@@ -68,18 +70,26 @@ test('Hard generates both operators in each layout, narrow rug bands and disjoin
  assert.deepEqual(forms,new Set(['flat:and','flat:or','left:and','left:or','right:and','right:or']));
  assert.deepEqual(bands,new Set(['2:3','2:4','3:4']));
  assert.deepEqual(gaps,new Set(['2:3','2:4','3:4']));
+ assert.deepEqual(fields,new Set(['lightTemperature','lightSide','rugLength','actorDepth','exitDirection',
+  'largePumpkinDepth','mediumPumpkinDepth','smallPumpkinDepth','largeVsMedium','largeVsSmall','mediumVsSmall']));
+ assert.ok([...rugPartners].some(field=>field!=='exitDirection'));
 });
 test('Hard still rejects a wrong exit side, and a stated time does not affect a correct cue',()=>{
+ let testedExit=false;
  for(let seed=1;seed<=15;seed++){
   const c=I.createCase(seed,'twisted');
-  const wrongSide=structuredClone(c.target),atom=I.atoms(wrongSide.rules[0].when).find(a=>a.field==='exitDirection');atom.is=atom.is==='left'?'right':'left';
-  assert.ok(I.testCase(c,wrongSide,'Wrong exit').passed<5);
+  const wrongSide=structuredClone(c.target),atom=I.atoms(wrongSide.rules[0].when).find(a=>a.field==='exitDirection');
+  if(atom){
+   testedExit=true;atom.is=atom.is==='left'?'right':'left';
+   assert.ok(I.testCase(c,wrongSide,'Wrong exit').passed<5);
+  }
   const correct=structuredClone(c.target);correct.rules[0].phase='after';
   const result=I.testCase(c,correct,'Correct conditions with an explicit push time');
   assert.equal(result.passed,5);
   assert.equal(result.policy.rules[0].phase,undefined);
   assert.ok(result.takes.every(t=>!t.temporal&&t.expectedAt===t.pushAt));
  }
+ assert.ok(testedExit);
 });
 test('saved Hard rounds with timing keep their interpretation and score',()=>{
  const c=I.createCase(14,'twisted');

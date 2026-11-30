@@ -99,7 +99,7 @@ test('the difficulty notes describe the current condition counts and Hard groupi
   const note=a.el('prep-level-note').textContent;
   assert.ok(note.startsWith(opening));
   if(difficulty==='twisted'){
-   assert.match(note,/which way the actor exits/);
+   assert.match(note,/drawn at random/);
    assert.match(note,/grouped/);
    assert.doesNotMatch(note,/before|after|timing/);
   }

@@ -10,7 +10,7 @@
 ## Take It Literally
 
 - Generate one hidden rule and three visible demonstration takes per case. Give each accepted hypothesis five fresh tests against that same rule.
-- Infer rules from the starting scenery or the pumpkin actor's departure. Easy uses one condition. Medium combines two with AND or OR. Hard uses three, including the actor's exit direction, with optional grouping. Two conditions can describe the same rug length. New cases grade whether the ghost pushes or stays still.
+- Infer rules from the starting scenery or the pumpkin actor's departure. Easy uses one condition. Medium combines two with AND or OR. Hard draws three from the same clue pool and can group them. Two Hard conditions can describe bounds on the same rug length. New cases grade whether the ghost pushes or stays still.
 - Start the guided tutorial on Easy. Finishing it unlocks difficulty selection for the next case.
 - Give each case six guesses. A 5/5 result solves the case; earlier solves earn more stars. Show the rule when the case ends.
 - Keep the test history available. Open missed takes on the example ghost and let the player compare it with their cue. Offer a one-time comparison when repeated low scores meet the in-game criteria.
