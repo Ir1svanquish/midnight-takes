@@ -117,6 +117,30 @@ test('a revoked TIL model falls back once to the shared model',async()=>{
  assert.deepEqual((await read('induction','Keep still.')).policy,{rules:[]});
  assert.deepEqual(models,['til','primary']);
 });
+test('a temporary BTS outage tries the other model once with the same direction and history',async()=>{
+ const D=require('../director-engine.js'),before=D.generate(77).initial;
+ const current=D.apply(before,[{op:'move',entity:'chair',dx:.1}]);
+ const context={current,recent:[{cue:'Chair right.',before,after:current}]};
+ const requests=[];let slots=0;
+ const read=nebiusReader({model:'bts',inductionModel:'til',token:'test-secret',reserveFallback:()=>{slots++;return true},fetchImpl:async(_url,init)=>{
+  requests.push(JSON.parse(init.body));
+  return requests.length===1?new Response('Upstream service unavailable',{status:503}):Response.json({choices:[{finish_reason:'stop',message:{content:'{"commands":[{"op":"move","entity":"chair","dx":-0.03}]}'}}]});
+ }});
+ assert.equal((await read('director','Move it back a little.',context)).commands[0].entity,'chair');
+ assert.deepEqual(requests.map(request=>request.model),['bts','til']);
+ assert.deepEqual(requests[0].messages,requests[1].messages);
+ assert.equal(slots,1);
+});
+test('BTS does not call another model when the readback budget is spent or the provider rejects access',async()=>{
+ const current=require('../director-engine.js').generate(77).initial;
+ for(const status of [401,403,429,503]){
+  const models=[],read=nebiusReader({model:'bts',inductionModel:'til',token:'test-secret',reserveFallback:()=>status!==503,fetchImpl:async(_url,init)=>{
+   models.push(JSON.parse(init.body).model);return new Response('private diagnostic',{status});
+  }});
+  await assert.rejects(read('director','Move the chair.',{current}),{code:'PROVIDER_UNAVAILABLE'});
+  assert.deepEqual(models,['bts']);
+ }
+});
 test('authentication, throttling and other provider failures do not retry',async()=>{
  for(const status of [401,429,500]){
   const models=[],read=nebiusReader({model:'primary',inductionModel:'til',token:'test-secret',fetchImpl:async(_url,init)=>{

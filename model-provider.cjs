@@ -102,7 +102,7 @@ function bedrockReader({region,model,token,fetchImpl=fetch}){
   if(!text)throw failure('INVALID_RESPONSE','The model returned no direction.');return parseResult(scene,text);
  };
 }
-function nebiusReader({model='zai-org/GLM-5.3-Flash',inductionModel,token,fetchImpl=fetch}){
+function nebiusReader({model='zai-org/GLM-5.3-Flash',inductionModel,token,fetchImpl=fetch,reserveFallback=()=>true}){
  if(!token)throw Error('Set NEBIUS_API_KEY on the server.');
  return async(scene,cue,context={},signal)=>{
   const selected=scene==='induction'&&inductionModel?inductionModel:model;
@@ -113,9 +113,11 @@ function nebiusReader({model='zai-org/GLM-5.3-Flash',inductionModel,token,fetchI
   let res;
   try{
    res=await send(selected);
-   if(res.status===403&&selected!==model&&!signal?.aborted){
+   const fallback=res.status===403&&selected!==model?model:
+    scene==='director'&&res.status>=500&&inductionModel!==selected?inductionModel:null;
+   if(fallback&&!signal?.aborted&&reserveFallback()){
     await res.body?.cancel();
-    res=await send(model);
+    res=await send(fallback);
    }
   }catch{if(signal?.aborted)throw failure('CANCELLED','Readback cancelled.',499);throw failure('PROVIDER_NETWORK','The crew could not connect. Try again.')}
   if(!res.ok){await res.body?.cancel();throw failure('PROVIDER_UNAVAILABLE',res.status===429?'The crew is busy. Please try again shortly.':res.status===401||res.status===403?'The model service needs attention on the server.':'The model service is unavailable. Please retry.',res.status===429?429:503)}

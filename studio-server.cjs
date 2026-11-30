@@ -197,7 +197,8 @@ function makeServer(reader,endpoint='http://127.0.0.1:8767',options={}){
 const invoke=kiroReader();
 module.exports={makeServer,invoke,configuration};
 if(require.main===module){
- const config=configuration();const reader=config.provider==='nebius'?nebiusReader({model:config.model,inductionModel:process.env.MIDNIGHT_INDUCTION_MODEL,token:process.env.NEBIUS_API_KEY}):config.provider==='bedrock'?bedrockReader({region:process.env.AWS_REGION,model:config.model,token:process.env.AWS_BEARER_TOKEN_BEDROCK}):kiroReader({model:config.model,engine:process.env.MIDNIGHT_KIRO_ENGINE||'v2'});
- makeServer(reader,config.origin,config).listen(config.port,config.bind,()=>console.log('Midnight Takes: '+config.origin+' ('+config.concurrency+' readback slots)'));
+ const config=configuration(),budget=new Limiter(config.hourly,3600000);
+ const reader=config.provider==='nebius'?nebiusReader({model:config.model,inductionModel:process.env.MIDNIGHT_INDUCTION_MODEL,token:process.env.NEBIUS_API_KEY,reserveFallback:()=>budget.take('model')}):config.provider==='bedrock'?bedrockReader({region:process.env.AWS_REGION,model:config.model,token:process.env.AWS_BEARER_TOKEN_BEDROCK}):kiroReader({model:config.model,engine:process.env.MIDNIGHT_KIRO_ENGINE||'v2'});
+ makeServer(reader,config.origin,{...config,budget}).listen(config.port,config.bind,()=>console.log('Midnight Takes: '+config.origin+' ('+config.concurrency+' readback slots)'));
 }
 
