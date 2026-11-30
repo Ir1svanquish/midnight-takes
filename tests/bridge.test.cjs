@@ -468,6 +468,20 @@ test('follow-up context is validated, stripped and part of each player cache ide
  assert.equal((await f.post(p,{scene:'director',cue,current,recent:[{cue:'x',before,after:{}}]})).status,400);
  assert.equal((await f.post(p,{scene:'director',cue,current,recent:Array(4).fill(recent[0])})).status,400);
 });
+test('a named move toward a previous spot follows the recorded axis',async t=>{
+ const seen=[];const f=await fixture(t,async(_scene,request)=>{seen.push(request);return {commands:[{op:'move',entity:'chair',dy:-.03}]}});
+ const player=await f.session(),before=D.generate(77).initial;
+ const after=D.apply(before,[{op:'move',entity:'chair',dx:-.1}]);
+ const current=D.apply(after,[{op:'light',color:'#ffbc65'}]);
+ const recent=[{cue:'Move the chair left.',before,after},{cue:'Make the light amber.',before:after,after:current}];
+ const cue='Move the chair halfway back toward its previous spot.';
+ const submit=(cue,recent)=>f.post(player,{scene:'director',cue,current,recent});
+ assert.deepEqual((await submit(cue,recent)).body.commands,[{op:'move',entity:'chair',dx:(before.chair.x-current.chair.x)/2}]);
+ assert.deepEqual((await submit(cue,[])).body,{unclear:true,reason:'ambiguous',cached:false});
+ assert.deepEqual(seen,[]);
+ await submit('Move the chair halfway back from the audience.',recent);
+ assert.deepEqual(seen,['Move the chair halfway back from the audience.']);
+});
 test('model budget and rate limits stay bounded; unsafe public configuration is rejected',async t=>{
  const f=await fixture(t,async()=>({policy}),{hourly:1});const p=await f.session();
  assert.equal((await f.post(p,{scene:'studio',cue})).status,200);

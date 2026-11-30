@@ -9,6 +9,24 @@ const {kiroReader,bedrockReader,nebiusReader}=require('./model-provider.cjs');
 const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.woff2':'font/woff2','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml'};
 const {files,contentSecurityPolicy}=require('./public-files.cjs');
 const loopback=host=>['localhost','127.0.0.1','::1','[::1]'].includes(host);
+const historicalSubjects=new Map([
+ ['chair','chair'],['actor','pumpkin'],['pumpkin actor','pumpkin'],['pumpkinman','pumpkin'],
+ ...D.propIds.flatMap(id=>{
+  const size=id.replace('Pumpkin','');
+  return [[size+' pumpkin',id],[size+' floor pumpkin',id]];
+ })
+]);
+function halfwayToPreviousSpot(cue,{current,recent}){
+ const phrase=/^(?:move|slide|bring) (?:the )?(.+?) half[ -]?way back (?:to|towards?) (?:its |the )?(?:previous|old) (?:spot|position)[.!]?$/i.exec(cue.trim().replace(/\s+/g,' '));
+ const entity=historicalSubjects.get(phrase?.[1].toLowerCase());
+ if(!entity)return null;
+ const lastMove=recent.findLast(({before,after})=>before[entity].x!==after[entity].x||before[entity].y!==after[entity].y);
+ if(lastMove){
+  const dx=(lastMove.before[entity].x-current[entity].x)/2,dy=(lastMove.before[entity].y-current[entity].y)/2;
+  if(dx||dy)return {commands:[{op:'move',entity,...(dx?{dx}:{}),...(dy?{dy}:{})}]};
+ }
+ return {unclear:true,reason:'ambiguous'};
+}
 function pumpkinSubjectMismatch(cue,policy){
  // Guard explicit single-size references without trying to parse the rule.
  // Multiple sizes or anaphora such as "the small one" still go to the reader.
@@ -133,6 +151,10 @@ function makeServer(reader,endpoint='http://127.0.0.1:8767',options={}){
     const assistIssue=assisted?.conditionIssue(assisted.slots.map(slot=>slot.local),inductionCase.halfRugs);
     if(assistIssue)return json(200,{unclear:true,reason:assistIssue,cached:false});
     if(scene==='director')try{context=D.context(data.current,data.recent)}catch{return json(400,{error:'The previous scene context is invalid. Reload the page.'})}
+    if(scene==='director'){
+     const correction=halfwayToPreviousSpot(cue,context);
+     if(correction)return json(200,{...correction,cached:false});
+    }
     const key=JSON.stringify([player,scene,cue,context]);const hit=cache.get(key);
     if(scene!=='induction'&&hit&&hit.until>Date.now())return json(200,{...hit.result,cached:true});
     if(inductionCase&&pendingReads.has(player))return json(429,{error:'Your previous readback is still running.',code:'PLAYER_BUSY'});
@@ -197,7 +219,7 @@ function makeServer(reader,endpoint='http://127.0.0.1:8767',options={}){
 const invoke=kiroReader();
 module.exports={makeServer,invoke,configuration};
 if(require.main===module){
- const config=configuration(),budget=new Limiter(config.hourly,3600000);
+ const config=configuration(),budget=new Limiter(config.hourly,3600000,1);
  const reader=config.provider==='nebius'?nebiusReader({model:config.model,inductionModel:process.env.MIDNIGHT_INDUCTION_MODEL,token:process.env.NEBIUS_API_KEY,reserveFallback:()=>budget.take('model')}):config.provider==='bedrock'?bedrockReader({region:process.env.AWS_REGION,model:config.model,token:process.env.AWS_BEARER_TOKEN_BEDROCK}):kiroReader({model:config.model,engine:process.env.MIDNIGHT_KIRO_ENGINE||'v2'});
  makeServer(reader,config.origin,{...config,budget}).listen(config.port,config.bind,()=>console.log('Midnight Takes: '+config.origin+' ('+config.concurrency+' readback slots)'));
 }
