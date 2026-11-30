@@ -119,6 +119,35 @@ test('reopening the browser restores a playing round and its draft from local st
  assert.equal(b.el('prompt').value,'Push under warm light.');
 });
 
+test('a demonstration counts after half of real playback and restores its own watched mark',async()=>{
+ const a=await mount({played:true,started:true,reduced:true});
+ const label=(round,i)=>round.el('demos').children[i].children[1].children[1].textContent;
+ const half=D.inductionTimeline(a.current.demos[0]).duration*500;
+ a.el('scrub').value=750;a.el('scrub').oninput();
+ assert.equal(label(a,0),'▶ Watch');
+ a.el('replay').click();a.frame(1000);a.frame(999+half);
+ assert.equal(label(a,0),'▶ Watch');
+ a.frame(1001+half);
+ assert.equal(label(a,0),'Watched');
+ assert.equal(label(a,1),'▶ Watch');
+ const b=await mount({intro:null,local:a.saved,reduced:true});
+ assert.equal(label(b,0),'Watched');assert.equal(label(b,1),'▶ Watch');
+});
+
+test('a successful retry clears the reconnect button after a read timeout',async()=>{
+ const trip=new CueTrip({depart:async()=>{},returnTo:async()=>{},reset(){}});
+ const a=await mount({played:true,started:true,trip});
+ a.el('prompt').value='Push if the rug is long.';a.el('prompt').dispatchEvent({type:'input'});
+ a.context.MidnightReadback.read=async()=>{throw Object.assign(Error('Timed out'),{code:'READBACK_TIMEOUT'})};
+ await a.el('test-cue').onclick();
+ assert.equal(a.el('reconnect').hidden,false);
+ const updated=I.createCase(17,'standard');I.testCase(updated,{rules:[]},'Keep still');
+ a.context.MidnightReadback.read=async()=>({case:{...I.publicCase(updated),id:a.current.id}});
+ await a.el('test-cue').onclick();
+ assert.equal(a.el('guess-budget').textContent,'1 / 6 guesses');
+ assert.equal(a.el('reconnect').hidden,true);
+});
+
 test('browser Back restores a guess that committed while the ghost was returning',async()=>{
  const trip=new CueTrip({depart:async()=>{},returnTo:(_destination,signal)=>new Promise(resolve=>signal.addEventListener('abort',resolve,{once:true})),reset(){}});
  const a=await mount({played:true,started:true,trip});

@@ -15,6 +15,7 @@
  const rating=()=>D.grade(current,round.target,history.reduce((n,h)=>n+(h.status==='applied'?h.cost:0),0),openingSimilarity);
  const points=n=>(n/D.scoreRules.unitsPerPoint).toLocaleString('en-US',{maximumFractionDigits:1});
  const signed=n=>(n>0?'+':'')+points(n);
+ const signedQuality=n=>(n>0?'+':'')+n.toFixed(1)+' pp';
  function syncBest(final=0){
   best=Math.max(best,final);
   try{
@@ -86,6 +87,7 @@
  function controls(){
   MidnightPreparation.update({pending});
   $('working-label').textContent=before?'Previous set':'Your set';
+  $('working').setAttribute('aria-label',(before?'Previous':'Current')+' arrangement on the working stage');
   const n=length(prompt.value),w=D.countWords(prompt.value);$('count').textContent=w+(w===1?' word':' words')+(n>200?' · '+n+' / 240 chars':'');$('count').classList.toggle('over',n>240);
   $('cue-cost').textContent=wrapped?'Round complete':pending&&chargedRead?'Applying · cost locked':n?'If applied: '+points(D.cueCost(w,reads))+' pts':points(D.cueCost(0,reads))+' pts + tiered word cost';
   $('cue-cost').hidden=!n||wrapped;
@@ -106,15 +108,23 @@
   syncBest(wrapped?r.score:0);
   if(wrapped)globalThis.MidnightProgress?.record({mode:'bts',id:roundId,attempts:reads,score:r.score/D.scoreRules.unitsPerPoint,similarity:r.similarity});
   $('score-label').textContent=wrapped?'Final score':'Score';
-  $('delta').textContent=last?.kind==='balance'?(last.refund?points(last.refund)+' pts refunded':''):last&&(last.cost||last.delta)?signed(last.delta)+' pts · last direction':'';
-  $('delta').hidden=!$('delta').textContent;
-  $('delta').className='score-delta'+(last?(last.delta>0?' positive':last.delta<0?' negative':''):'');
+  const refund=$('delta-refund'),delta=$('delta');
+  refund.hidden=!(last?.kind==='balance'&&last.refund);
+  refund.textContent=refund.hidden?'':points(last.refund)+' pts refunded';
+  delta.hidden=!(last?.kind==='direction'&&(last.cost||last.delta));
+  if(!delta.hidden){
+   $('delta-quality').textContent=signedQuality(last.quality);
+   $('delta-fee').textContent=points(last.cost)+' pts';
+   $('delta-net').textContent=signed(last.delta)+' pts';
+   $('delta-quality').className=last.quality>0?'positive':last.quality<0?'negative':'';
+   $('delta-net').className=last.delta>0?'positive':last.delta<0?'negative':'';
+  }
   document.querySelector('.judgement').classList.toggle('wrapped',wrapped);
   $('history').replaceChildren();$('journal').hidden=!history.length;
   for(const [i,h] of history.entries()){
    const li=document.createElement('li'),b=document.createElement('b'),cue=document.createElement('p'),reply=document.createElement('p'),result=document.createElement('span');
    b.textContent=String(i+1).padStart(2,'0')+' · '+h.status[0].toUpperCase()+h.status.slice(1);cue.textContent=h.cue;reply.textContent=h.reply||'Reading…';reply.className='journal-reply';
-   result.textContent=D.countWords(h.cue)+' words · '+(h.cost?signed(h.delta)+' pts · '+points(h.cost)+' spent':h.status==='reading'?'Awaiting reply': 'Free · no points spent')+(Number.isFinite(h.similarity)?' · '+h.similarity.toFixed(1)+'% similarity':'')+(h.earlierScoring?' · earlier scoring':'');result.className='journal-result';
+   result.textContent=D.countWords(h.cue)+' words · '+(h.cost?signedQuality(h.quality)+' similarity · '+points(h.cost)+' pts fee · '+signed(h.delta)+' pts net':h.status==='reading'?'Awaiting reply': 'Free · no points spent')+(Number.isFinite(h.similarity)?' · '+h.similarity.toFixed(1)+'% similarity':'')+(h.earlierScoring?' · earlier scoring':'');result.className='journal-result';
    li.append(b,cue,reply,result);$('history').append(li);
   }
   $('log-caption').textContent=history.length+(history.length===1?' entry':' entries');

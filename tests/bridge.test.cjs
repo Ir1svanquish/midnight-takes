@@ -71,7 +71,7 @@ test('unsupported rug depth is refused instead of being tested as rug width',asy
  assert.equal(depth.body.reason,'rug-depth');assert.equal(calls,0);
  assert.equal((await read('Push if the rug spans exactly three floorboards.')).body.case.attempts.length,1);
 });
-test('a curtain exit alias checks both the stated side and phase without consuming a miss',async t=>{
+test('an untimed curtain exit checks the stated side and ignores incidental push timing',async t=>{
  let when=true,phase='after';
  const f=await fixture(t,async()=>({policy:{rules:[{when,phase}]}})),player=await f.session();
  const c=(await f.request('GET','/api/til',player)).body.case;
@@ -80,9 +80,21 @@ test('a curtain exit alias checks both the stated side and phase without consumi
  when={field:'exitDirection',is:'right'};
  assert.equal((await read()).body.reason,'exit-omitted');
  when={field:'exitDirection',is:'left'};phase='before';
- assert.equal((await read()).body.reason,'exit-timing');
- phase='after';
- assert.equal((await read()).body.case.attempts.length,1);
+ const answer=(await read()).body.case.attempts[0];
+ assert.equal(answer.readback,'Push if actor exiting left. Otherwise, keep still.');
+ assert.ok(answer.takes.every(take=>take.pushAt===null||take.pushAt===require('../induction.js').pushTime));
+});
+test('clear compound scenery guesses bypass a slow reader and preserve both conditions',async t=>{
+ const f=await fixture(t,async()=>{throw Error('These supported guesses should be parsed locally')});
+ for(const [cue,expected] of [
+  ['Push the chair only when the light is cool and is on the left. Otherwise keep still.',/cool lighting and light on the left/],
+  ['Push if the actor starts in the back half of the stage and the rug is longer than two floorboards. Otherwise keep still.',/actor initially at the back and the rug spans more than 2 floorboards/]
+ ]){
+  const player=await f.session(),c=(await f.request('GET','/api/til',player)).body.case;
+  const reply=await f.post(player,{scene:'induction',cue,caseId:c.id,attempt:0});
+  assert.equal(reply.status,200);
+  assert.match(reply.body.case.attempts[0].readback,expected);
+ }
 });
 test('standalone curtain cues keep the exit side and ignore timing in new Hard rounds',async t=>{
  let calls=0;

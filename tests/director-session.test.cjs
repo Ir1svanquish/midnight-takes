@@ -3,7 +3,7 @@ const D=require('../director-engine.js'),{CueTrip}=require('../ghost-flight.js')
 const Progress=require('../progress.js');let roundSequence=0;
 const tick=()=>new Promise(r=>setImmediate(r)),defer=()=>{let resolve,reject;return {promise:new Promise((a,b)=>{resolve=a;reject=b}),resolve:v=>resolve(v),reject:e=>reject(e)}};
 function mount(store=new Map(),visual={depart:async()=>{},returnTo:async()=>{},reset(){}},audio){
- const els=new Map(),el=id=>{if(!els.has(id))els.set(id,{id,value:'',textContent:'',disabled:false,classList:{toggle(){},add(){}},setAttribute(){},replaceChildren(){},append(){},addEventListener(n,f){this[n]=f}});return els.get(id)};
+ const els=new Map(),el=id=>{if(!els.has(id))els.set(id,{id,value:'',textContent:'',disabled:false,classList:{toggle(){},add(){}},setAttribute(name,value){this[name]=value},replaceChildren(){},append(){},addEventListener(n,f){this[n]=f}});return els.get(id)};
  let config,trip,read=async()=>({commands:[{op:'move',entity:'chair',dx:.1}]}),frames=[],events={};
  const localStorage={get length(){return store.size},key:i=>Array.from(store.keys())[i],getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};
  const progress=Progress.create(()=>localStorage);
@@ -76,6 +76,22 @@ test('new rounds start at zero and existing rounds recover their own opening sim
  assert.equal(result.history[0].score,score);assert.equal(result.history[0].delta,score);
  assert.equal(Number(b.el('score').textContent),score/10);
  b.el('wrap').onclick();b.el('new-reference').onclick();assert.equal(b.el('score').textContent,'0');
+});
+
+test('an applied direction shows its fee and similarity change even at zero score, and labels both comparison views',async()=>{
+ const a=mount();await tick();
+ const s=a.state(),rank=x=>D.grade(x,s.target,0,s.openingSimilarity).similarity;
+ const ops=[0,1].map(x=>[{op:'move',entity:'chair',x}]);
+ const distant=ops.find(commands=>rank(D.apply(s.current,commands,{seed:s.seed,imperfect:true}))<rank(s.current));
+ assert.ok(distant);
+ a.setRead(async()=>({commands:distant}));await a.cue('Move the chair all the way.');
+ const entry=a.state().history[0];
+ assert.equal(a.el('score').textContent,'0');
+ assert.equal(a.el('delta-quality').textContent,entry.quality.toFixed(1)+' pp');
+ assert.equal(a.el('delta-fee').textContent,(entry.cost/10).toString()+' pts');
+ assert.equal(a.el('delta-net').textContent,'0 pts');
+ a.el('before').onclick();assert.equal(a.el('working')['aria-label'],'Previous arrangement on the working stage');
+ a.el('before').onclick();assert.equal(a.el('working')['aria-label'],'Current arrangement on the working stage');
 });
 
 test('depth rendering upgrade preserves the actual old pictures and already paid directions',async()=>{

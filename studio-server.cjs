@@ -127,7 +127,7 @@ function makeServer(reader,endpoint='http://127.0.0.1:8767',options={}){
     }
     if(data.scene==='director'&&!D.validState(data.current))return json(400,{error:'The working set is invalid. Reload the page.'});
     const {scene,cue}=data;let context={};
-    const checkTiming=inductionCase?.difficulty!=='twisted'||I.judgesTiming(inductionCase);
+    const checkTiming=inductionCase&&I.judgesTiming(inductionCase);
     const sceneryCue=inductionCase?I.normalizeSceneryCue(cue):'';
     if(inductionCase&&(assisted?assisted.slots.some(slot=>rugDepth.test(slot.text)):rugDepth.test(sceneryCue)))return json(200,{unclear:true,reason:'rug-depth'});
     const assistIssue=assisted?.conditionIssue(assisted.slots.map(slot=>slot.local),inductionCase.halfRugs);
@@ -139,7 +139,7 @@ function makeServer(reader,endpoint='http://127.0.0.1:8767',options={}){
     const controller=new AbortController();const cancel=()=>{if(!res.writableEnded)controller.abort()};res.on('close',cancel);
     if(inductionCase)pendingReads.set(player,{caseId:inductionCase.id,controller});
     try{
-     const localPolicy=assisted?assisted.combine(assisted.slots.map(slot=>slot.local)):inductionCase&&(I.simpleColorPolicy(sceneryCue)||I.simpleExitPolicy(sceneryCue)||I.simplePumpkinOrderPolicy(sceneryCue));
+     const localPolicy=assisted?assisted.combine(assisted.slots.map(slot=>slot.local)):inductionCase&&(I.simpleColorPolicy(sceneryCue)||I.simpleExitPolicy(sceneryCue)||I.simplePumpkinOrderPolicy(sceneryCue)||I.simpleSceneryPolicy(sceneryCue));
      const result=localPolicy?{policy:localPolicy}:await scheduler.run(player,async signal=>{
       const read=text=>{
        if(!budget.take('model'))throw failure('BUDGET_LIMIT','The studio has reached its hourly readback budget. Try later.',429);

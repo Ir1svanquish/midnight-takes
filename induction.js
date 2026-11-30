@@ -158,6 +158,36 @@
   const canonicalSide=pumpkinPairs[field][0]===subject?side:side==='left'?'right':'left';
   return policy(eq(field,canonicalSide));
  }
+ const numberWords=['zero','one','two','three','four','five','six','seven','eight'];
+ const rugLengthPhrase=new RegExp('^(?:the )?rug (?:is|spans|stretches|covers) (more than|longer than|less than|shorter than|at least|at most) (\\d+(?:\\.\\d+)?|'+numberWords.join('|')+') (?:'+acrossUnits+')$');
+ const rugLengthOps={'more than':'gt','longer than':'gt','less than':'lt','shorter than':'lt','at least':'gte','at most':'lte'};
+ function sceneryAtom(phrase){
+  const light=/^(?:the )?(?:stage )?light(?:ing)? (?:is )?(?:on|to) the (left|right)$/.exec(phrase);
+  if(light)return eq('lightSide',light[1]);
+  const actor=/^(?:the )?(?:pumpkin )?(?:actor|performer) (?:starts|is initially) (?:in|at) the (front|back)(?: half)?(?: of the stage)?$/.exec(phrase);
+  if(actor)return eq('actorDepth',actor[1]);
+  const rug=rugLengthPhrase.exec(phrase);
+  if(rug){
+   const value=numberWords.includes(rug[2])?numberWords.indexOf(rug[2]):Number(rug[2]);
+   if(value>=.5&&value<=8)return {field:'rugLength',op:rugLengthOps[rug[1]],value};
+  }
+  const cue='Push if '+phrase;
+  return assistAtom((simpleColorPolicy(cue)||simplePumpkinOrderPolicy(cue))?.rules[0]);
+ }
+ function simpleSceneryPolicy(cue){
+  const text=simplePushText(cue);
+  const expression=(pushThenCondition.exec(text)??conditionThenPush.exec(text))?.[1];
+  if(!expression)return null;
+  const parts=expression.split(/ (and|or) /),join=parts[1];
+  if(!join||parts.length>5||parts.length===5&&parts[3]!==join)return null;
+  const clauses=parts.filter((_,i)=>i%2===0);
+  const predicates=clauses.map((clause,i)=>{
+   const previous=clauses[i-1];
+   const inheritedLight=previous&&/^(?:the )?(?:stage )?light(?:ing)?\b/.test(previous)&&/^is (?:on|to) the (left|right)$/.test(clause);
+   return sceneryAtom(inheritedLight?'light '+clause:clause);
+  });
+  return predicates.every(Boolean)?policy(join==='and'?and(...predicates):or(...predicates)):null;
+ }
  function sceneClear(s){
   if(Math.abs(D.propGeometry('largePumpkin',s.largePumpkin).y-D.propGeometry('smallPumpkin',s.smallPumpkin).y)<10)return false;
   if(!D.propsClear(s)||![1.8,2.2].every(time=>D.propsClear(D.inductionFrame({set:s,pushAt:pushTime},time).set)))return false;
@@ -469,9 +499,10 @@
   }
   return selected;
  }
+ const untimedPolicy=p=>({rules:p.rules.map(({when})=>({when}))});
  function testCase(c,p,cue){
   if(!validPolicy(p))throw Error('Invalid scenery rule.');if(c.solved||c.attempts.length>=limit)throw Error('This case is complete.');
-  if(c.difficulty==='twisted'&&!judgesTiming(c))p={rules:p.rules.map(({when})=>({when}))};
+  if(!judgesTiming(c))p=untimedPolicy(p);
   const number=c.attempts.length+1,selected=c.tutorial?tutorialTests(c,p,number):regularTests(c,p,number);
   selected.forEach(t=>c.used.add(fingerprint(t)));
   const attempt={number,cue,readback:describe(p),policy:p,trainingPassed:c.demos.filter(t=>matches(fire(p,t),t.expectedAt,t)).length,passed:selected.filter(t=>t.ok).length,takes:selected};
@@ -642,8 +673,12 @@
   const timed=judgesTiming(c);
   const layout=c.assistLayout??'left';
   const assist=c.difficulty==='twisted'?{layout,suggestions:c.halfRugs?assistSuggestions:legacyAssistSuggestions,...(timed?{}:{conflicts:assistConflicts(c.halfRugs),coverage:assistConflicts(c.halfRugs,true),branches:branchesFor(layout)})}:undefined;
-  return {id:c.id,difficulty:c.difficulty,demos:c.demos,attempts:c.attempts.map(({policy,...a})=>a),solved:c.solved,exhausted,limit,rank,...(previousPumpkinRules(c)?{previousPumpkinRules:true}:{}),...(timed?{timingMatters:true}:{}),...(assist?{assist}:{}),...(c.tutorial?{tutorial:true}:{}),...(reveal?{answer:describe(c.target),answerNote:answerNote(c.target.rules[0])}:{})};
+  const attempts=c.attempts.map(({policy,...a})=>{
+   if(timed||!policy?.rules?.some(rule=>rule.phase))return a;
+   return {...a,readback:describe(untimedPolicy(policy)),takes:a.takes.map(take=>take.pushAt===null?take:{...take,pushAt:pushTime})};
+  });
+  return {id:c.id,difficulty:c.difficulty,demos:c.demos,attempts,solved:c.solved,exhausted,limit,rank,...(previousPumpkinRules(c)?{previousPumpkinRules:true}:{}),...(timed?{timingMatters:true}:{}),...(assist?{assist}:{}),...(c.tutorial?{tutorial:true}:{}),...(reveal?{answer:describe(c.target),answerNote:answerNote(c.target.rules[0])}:{})};
  }
- const api={validPolicy,hypothesisKey,fire,matches,judgesTiming,fingerprint,createCase,createTutorialCase,testCase,publicCase,previousPumpkinRules,describe,assistAtom,assistHypothesis,scenarios,facts,atoms,sceneClear,pushTime,needsComparison,simpleColorPolicy,simpleExitPolicy,simplePumpkinOrderPolicy,normalizeLightCue,normalizeSceneryCue};
+ const api={validPolicy,hypothesisKey,fire,matches,judgesTiming,fingerprint,createCase,createTutorialCase,testCase,publicCase,previousPumpkinRules,describe,assistAtom,assistHypothesis,scenarios,facts,atoms,sceneClear,pushTime,needsComparison,simpleColorPolicy,simpleExitPolicy,simplePumpkinOrderPolicy,simpleSceneryPolicy,normalizeLightCue,normalizeSceneryCue};
  if(typeof module!=='undefined')module.exports=api;root.MidnightInduction=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

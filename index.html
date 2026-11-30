@@ -33,7 +33,14 @@
    <div class="likeness"><h2>Similarity</h2><strong id="similarity">—</strong></div>
     <div class="cut-score"><span id="score-label">Score</span><strong id="score">—</strong><small> / 1,000</small></div>
    <p class="personal-best"><span>Your best score</span><strong id="best-score">0</strong></p>
-   <p id="delta" class="score-delta" role="status" hidden></p>
+   <div class="direction-impact" role="status">
+    <dl id="delta" class="score-delta" hidden>
+     <div><dt>Similarity change</dt><dd id="delta-quality"></dd></div>
+     <div><dt>Direction fee</dt><dd id="delta-fee"></dd></div>
+     <div><dt>Net score change</dt><dd id="delta-net"></dd></div>
+    </dl>
+    <p id="delta-refund" class="score-delta" hidden></p>
+   </div>
    <button id="wrap" class="wrap-button">That's a wrap</button>
    <button id="new-reference" class="wrap-button" type="button" disabled hidden>Next scene <span aria-hidden="true">→</span></button>
   </aside>
