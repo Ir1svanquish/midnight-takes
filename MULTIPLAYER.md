@@ -28,6 +28,10 @@ Supported adapters:
 
 Kiro is a local development option. The installed CLI must support the selected model and engine; account login alone does not prove inference works. The CLI adapter has finite deadlines and kills its owned process tree. Public hosting with this adapter is refused. Nebius and Bedrock are separate services with their own usage charges and limits.
 
+## How Kiro was used
+
+Custom Kiro CLI agents define what a cue can change in each mode. The local CLI uses those profiles directly, and the hosted reader uses the same cue formats. Kiro also reviewed recorded playtests for two tricky cases. When a player says “move the chair halfway back,” the ghost needs the direction of the earlier move and permission to touch only the chair. When a player is close to a match, the price of a tiny correction should sometimes outweigh the gain. Both cases are covered by regression tests. [Reader profiles](.kiro/agents/) · [Cue tests](tests/providers.test.cjs) · [Scoring tests](tests/late-directions.test.cjs) · [Project specification](.kiro/specs/midnight-takes/requirements.md)
+
 ## Cloudflare Workers
 
 The Wrangler configuration serves the game assets directly and routes the API through a single SQLite-backed Durable Object. The object keeps TIL rounds and the hourly model-call counter across restarts. Browser sessions are anonymous and signed. BTS rounds stay in the browser. The model adapter is Nebius, and model usage is billed separately from hosting.
