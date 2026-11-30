@@ -93,6 +93,19 @@ test('the opening always shows a note or difficulty controls beside Start game',
  assert.deepEqual(visibleControls(til),['prep-level-controls']);
 });
 
+test('the difficulty notes describe the current condition counts and Hard grouping',async()=>{
+ for(const [difficulty,opening] of [['first','One condition'],['standard','Two conditions'],['twisted','Three conditions']]){
+  const a=await mount({difficulty});
+  const note=a.el('prep-level-note').textContent;
+  assert.ok(note.startsWith(opening));
+  if(difficulty==='twisted'){
+   assert.match(note,/which way the actor exits/);
+   assert.match(note,/grouped/);
+   assert.doesNotMatch(note,/before|after|timing/);
+  }
+ }
+});
+
 test('an arrival into a staged but unplayed round still waits for Play to reveal demonstrations',async()=>{
  const a=await mount({arrival:true,staged:true,started:true});a.timers();
  assert.equal(a.el('preparation').open,false);assert.equal(a.el('main').inert,false);
@@ -568,7 +581,7 @@ test('a new player starts on Easy with guidance and cannot change the first diff
 test('a resuming tutorial revisits its first miss with a revision hint',async()=>{
  const a=await mount({tutorial:true,intro:'opening-lifecycle-case',played:true,started:true,tried:true});
  assert.equal(a.el('lesson-step').textContent,'4 / 4');
- assert.match(a.el('lesson-copy').textContent,/Edit the condition/);
+ assert.match(a.el('lesson-copy').textContent,/Revise your rule/);
  assert.match(a.el('lesson-hint-copy').textContent,/Amber and coral are warm/);
  a.el('lesson-review').click();
  assert.equal(a.el('example-action').getAttribute('aria-pressed'),'true');

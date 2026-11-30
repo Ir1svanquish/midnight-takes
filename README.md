@@ -15,6 +15,8 @@ Watch three rehearsal takes. In one, the chair slides across the floor. In anoth
 
 Write your rule in English and try it on five unseen scenes. When a take goes wrong, replay your version and the example to see what your cue missed. You have **six guesses** to match all five in one go. The first round walks you through an Easy case. Solve a case sooner to earn more stars.
 
+Easy uses one condition. Medium links two with AND or OR. Hard uses three, including the actor's exit direction, and may group them. Each test compares whether the chair moves or stays still.
+
 ## Behind the Scene
 
 You have the reference shot. The ghost has your words. Get the working set as close as you can by directing the actor, chair, pumpkins, rug, and lighting.
@@ -23,7 +25,7 @@ You have the reference shot. The ghost has your words. Get the working set as cl
 
 ## How the ghost works
 
-The language model reads your English cue as a rule or a list of scene edits. The game checks that interpretation, scores it, and animates the result. Take It Literally keeps its answer and test scenes on the server. Behind the Scene gives the ghost your working set and recent edits, while you hold on to the reference.
+The game turns English cues into rules or scene edits, using a language model for open-ended directions. It checks the interpretation, scores it, and animates the result. Take It Literally keeps its answer and test scenes on the server. Behind the Scene gives the ghost your working set and recent applied edits, while you hold on to the reference.
 
 ## How Kiro was used
 

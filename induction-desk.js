@@ -9,6 +9,11 @@
  const assistClauses=assistSlots.map(name=>$('assist-clause-'+name)),assistLists=assistSlots.map(name=>$('assist-options-'+name));
  const previousTake=$('previous-take'),nextTake=$('next-take'),takePosition=$('take-position');
  const labels={first:'First call · Easy',standard:'Mixed details · Medium',twisted:'Exit cues · Hard'};
+ const difficultyNotes={
+  first:'One condition decides whether the chair moves.',
+  standard:'Two conditions linked by AND or OR.',
+  twisted:'Three conditions, including which way the actor exits. Conditions can be grouped.'
+ };
  const results=MidnightResults.mount(modeSignal,$('replay-rule'));
  let shownResult;
  let state=null,batch=null,group='demo',index=0,example=true,at=0,duration=6,running=false,raf=0,last=0,pending=false,canceling=false,committed=false,ready=false,ghostOpacity=1,preparing=false,opening=false,changingRound=false;
@@ -204,7 +209,8 @@
  const canReplayTutorial=()=>!!state&&preparing&&!guided()&&(!state.attempts.length||state.solved||state.exhausted);
  function prepareRound(){
   $('prep-difficulty').value=state.difficulty;
-  $('prep-level-note').textContent=guided()?'Learn to write and revise a rule in your first round. Finish it to unlock Medium and Hard.':{first:'One clue. Push or stay still.',standard:'Two clues, combined. Push or stay still.',twisted:state.timingMatters?'Two scenery clues, an exit side, and before/after timing.':'Two scenery clues and an exit side. Push or stay still.'}[state.difficulty];
+  $('prep-level-note').textContent=guided()?'Learn to write and revise a rule in your first round. Finish it to unlock Medium and Hard.':
+   state.timingMatters&&state.difficulty==='twisted'?'Three conditions, including exit direction. This older round also checks push timing.':difficultyNotes[state.difficulty];
   if(preparing){stop();if(!prep.open)MidnightPreparation.show()}
  }
  const watched=new Set(),openedExamples=new Set();let lastSaved='';
@@ -240,8 +246,8 @@
    if(last){
     const miss=last.takes.find(t=>!t.ok);
     step='4 / 4';title='Revise your hypothesis.';review=!!miss;
-    copy=(miss?.expectedAt===null?'On your first miss, your cue pushed when the example stayed still.':'On your first miss, the example pushed when your cue stayed still.')+
-     ' Switch between Example ghost and Your cue. Edit the condition in your last hypothesis and test it on five new takes.';
+    copy=(miss?.expectedAt===null?'In the missed take, your ghost pushed while the example ghost stayed still.':'In the missed take, the example ghost pushed while yours stayed still.')+
+     ' Compare Example ghost with Your cue. Revise your rule, then test it on five more takes.';
     hint='The first two test takes differ only in the light’s color. Amber and coral are warm. Ice blue and mint are cool. Try describing the color family your rule should cover.';
    }else if(!roundRevealed){
     step='1 / 4';title='Press Play.';
@@ -472,7 +478,7 @@
   'assist-conflict':'No set can match this combination. Change a condition or operator. No test used.',
   'assist-duplicate':'Choose a different condition in each box. No test used.',
   'assist-tautology':'These alternatives cover every possibility. Change a condition or operator. No test used.',
-  'rug-depth':'Describe how wide the rug is across the stage, using floorboards. No test used.'
+  'rug-depth':'Describe how many floorboards the rug spans across the stage. No test used.'
  };
  $('test-cue').onclick=async()=>{
   if($('test-cue').disabled)return;
