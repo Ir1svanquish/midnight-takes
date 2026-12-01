@@ -3,7 +3,11 @@
 </h1>
 
 <p align="center"><strong>A chair moves. A haunting begins.</strong></p>
-<p align="center"><a href="https://midnight-takes.pages.dev/"><strong>▶ Play Midnight Takes</strong></a></p>
+<p align="center">
+  <a href="https://midnight-takes.pages.dev/"><strong>▶ Play Midnight Takes</strong></a>
+  ·
+  <a href="media/midnight-takes-release-cut.mp4?raw=1"><strong>Watch the trailer</strong></a>
+</p>
 
 The director of Ghostlight Pictures has vanished. The pumpkin actor is still on the clock, and the ghost in charge of the chair has a mind of its own. Take over a haunted pixel-art soundstage in two puzzle modes.
 
