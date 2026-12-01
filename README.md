@@ -9,13 +9,13 @@ The director of Ghostlight Pictures has vanished. The pumpkin actor is still on 
 
 ## Take It Literally
 
-![Three rehearsals with different lighting and props, each marked Push or Still](assets/take-it-literally.jpg)
+[![Two rehearsal frames marked Push and Still under warm and cool lighting](assets/take-it-literally.png)](assets/take-it-literally.png?raw=1)
 
 Watch three rehearsals and work out when the ghost pushes the chair. Was it the warm light? The length of the rug? Write a rule in your own words and test it on five unseen takes. Replay the misses, revise your rule, and try to match all five within **six guesses**.
 
 ## Behind the Scene
 
-![Your set and the target set side by side, with different lighting and prop arrangements](assets/behind-the-scene.jpg)
+[![Your set and the target set side by side, with different lighting and prop arrangements](assets/behind-the-scene.png)](assets/behind-the-scene.png?raw=1)
 
 You have a reference shot and **ten directions** to recreate it. Tell the ghost where to move the props and how to change the lighting. “A little to the left” might go farther than you meant. Every applied edit costs points, so even a closer match can leave you with a lower score. Call it a wrap when the shot feels right.
 
