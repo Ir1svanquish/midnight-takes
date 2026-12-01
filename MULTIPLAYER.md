@@ -18,6 +18,14 @@ Use `MIDNIGHT_PROVIDER=nebius` with `NEBIUS_API_KEY` and `MIDNIGHT_MODEL=zai-org
 
 For an independent TIL reader, set `MIDNIGHT_INDUCTION_MODEL` to a model available to your Nebius account. It overrides only induction requests. If Nebius refuses the override with HTTP 403, the reader tries `MIDNIGHT_MODEL` once for that guess. If omitted, both modes use the shared model.
 
+### OpenRouter backup
+
+Set the server secret `OPENROUTER_API_KEY` to enable the backup for TIL and BTS. The default `MIDNIGHT_OPENROUTER_MODEL` is `qwen/qwen3-30b-a3b-instruct-2507`. The backup requires JSON support, excludes Nebius routes, and caps prompt and completion prices at $0.50 and $2 per million tokens respectively.
+
+Nebius remains the first choice. The server gives it up to 11 seconds within the existing request deadline. A billing rejection, throttling, service error, or unusable response can trigger one OpenRouter attempt. A valid unclear answer, an invalid input, or a cancelled request does not trigger a switch. Every upstream attempt counts toward the same hourly limit. The next request can use Nebius again.
+
+OpenRouter credit limits and automatic recharge are account settings. The game can see when a provider rejects a read, but it does not read either account's payment details or configure charges. On Cloudflare, add `OPENROUTER_API_KEY` as a Secret on the `midnight-takes-kiroween` Worker.
+
 Supported adapters:
 
 | Provider | Required server environment |

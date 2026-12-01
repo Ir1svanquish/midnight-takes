@@ -102,29 +102,88 @@ function bedrockReader({region,model,token,fetchImpl=fetch}){
   if(!text)throw failure('INVALID_RESPONSE','The model returned no direction.');return parseResult(scene,text);
  };
 }
-function nebiusReader({model='zai-org/GLM-5.3-Flash',inductionModel,token,fetchImpl=fetch,reserveFallback=()=>true}){
+const nebiusEndpoint='https://api.tokenfactory.nebius.com/v1/chat/completions';
+const openrouterEndpoint='https://openrouter.ai/api/v1/chat/completions';
+const fallbackStatuses=new Set([401,402,403,404,408,429]);
+const fallbackErrors=new Set(['PROVIDER_NETWORK','INVALID_RESPONSE','RESPONSE_TOO_LARGE']);
+const cancelled=()=>failure('CANCELLED','Readback cancelled.',499);
+
+function chatUnavailable(status){
+ const message=status===429?'The crew is busy. Please try again shortly.':
+  status===401||status===403?'The model service needs attention on the server.':'The model service is unavailable. Please retry.';
+ return Object.assign(failure('PROVIDER_UNAVAILABLE',message,status===429?429:503),{providerStatus:status});
+}
+
+async function readChat({url,token,request,fetchImpl,scene,signal}){
+ if(signal?.aborted)throw cancelled();
+ let response;
+ const chunks=[];
+ let bytes=0;
+ try{
+  response=await fetchImpl(url,{method:'POST',signal,redirect:'error',
+   headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(request)});
+  if(!response.ok){
+   await response.body?.cancel().catch(()=>{});
+   throw chatUnavailable(response.status);
+  }
+  for await(const chunk of response.body??[]){
+   bytes+=chunk.length;
+   if(bytes>65536)throw failure('RESPONSE_TOO_LARGE','The model returned too much text.');
+   chunks.push(Buffer.from(chunk));
+  }
+ }catch(error){
+  if(signal?.aborted)throw cancelled();
+  if(error?.code==='PROVIDER_UNAVAILABLE'||error?.code==='RESPONSE_TOO_LARGE')throw error;
+  throw failure('PROVIDER_NETWORK','The crew could not connect. Try again.');
+ }
+ if(signal?.aborted)throw cancelled();
+ let data;
+ try{data=JSON.parse(Buffer.concat(chunks).toString('utf8'))}catch{throw failure('INVALID_RESPONSE','The model response was unreadable.')}
+ if(data?.error?.code==='credit_balance_exhausted')throw chatUnavailable(402);
+ if(Number.isInteger(data?.error?.code))throw chatUnavailable(data.error.code);
+ const choice=data?.choices?.[0];
+ if(choice?.finish_reason==='content_filter'||choice?.message?.refusal)throw failure('PROVIDER_REFUSED','The model declined this cue. Try rephrasing it.');
+ const text=choice?.message?.content;
+ if(typeof text!=='string'||choice.finish_reason==='length')throw failure('INVALID_RESPONSE',scene==='induction'?'The ghost could not finish reading the rule. Try rephrasing it.':'The crew could not finish the direction. Retry or focus on fewer changes.');
+ return parseResult(scene,text);
+}
+
+function openrouterBackup(env){
+ if(!env.OPENROUTER_API_KEY)return undefined;
+ return {token:env.OPENROUTER_API_KEY,model:env.MIDNIGHT_OPENROUTER_MODEL||'qwen/qwen3-30b-a3b-instruct-2507'};
+}
+
+function nebiusReader({model='zai-org/GLM-5.3-Flash',inductionModel,token,fetchImpl=fetch,
+ reserveFallback=()=>true,openrouter,primaryTimeoutMs=11000}){
  if(!token)throw Error('Set NEBIUS_API_KEY on the server.');
  return async(scene,cue,context={},signal)=>{
+  if(signal?.aborted)throw cancelled();
   const selected=scene==='induction'&&inductionModel?inductionModel:model;
-  const send=requestedModel=>fetchImpl('https://api.tokenfactory.nebius.com/v1/chat/completions',{
-   method:'POST',signal,redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
-   body:JSON.stringify({model:requestedModel,messages:[{role:'system',content:promptFor(scene)},{role:'user',content:JSON.stringify(payload(scene,cue,context))}],temperature:0,max_tokens:scene==='director'?2560:1536,response_format:{type:'json_object'}})
-  });
-  let res;
-  try{
-   res=await send(selected);
-   const fallback=res.status===403&&selected!==model?model:
-    scene==='director'&&res.status>=500&&inductionModel!==selected?inductionModel:null;
-   if(fallback&&!signal?.aborted&&reserveFallback()){
-    await res.body?.cancel();
-    res=await send(fallback);
-   }
-  }catch{if(signal?.aborted)throw failure('CANCELLED','Readback cancelled.',499);throw failure('PROVIDER_NETWORK','The crew could not connect. Try again.')}
-  if(!res.ok){await res.body?.cancel();throw failure('PROVIDER_UNAVAILABLE',res.status===429?'The crew is busy. Please try again shortly.':res.status===401||res.status===403?'The model service needs attention on the server.':'The model service is unavailable. Please retry.',res.status===429?429:503)}
-  let size=0;const chunks=[];for await(const chunk of res.body){size+=chunk.length;if(size>65536)throw failure('RESPONSE_TOO_LARGE','The model returned too much text.');chunks.push(Buffer.from(chunk))}
-  let data;try{data=JSON.parse(Buffer.concat(chunks).toString('utf8'))}catch{throw failure('INVALID_RESPONSE','The model response was unreadable.')}
-  const text=data.choices?.[0]?.message?.content;if(typeof text!=='string'||data.choices?.[0]?.finish_reason==='length')throw failure('INVALID_RESPONSE',scene==='induction'?'The ghost could not finish reading the rule. Try rephrasing it.':'The crew could not finish the direction. Retry or focus on fewer changes.');
-  return parseResult(scene,text);
+  const request={messages:[{role:'system',content:promptFor(scene)},
+   {role:'user',content:JSON.stringify(payload(scene,cue,context))}],
+   temperature:0,max_tokens:scene==='director'?2560:1536,response_format:{type:'json_object'}};
+  const deadline=openrouter?AbortSignal.timeout(primaryTimeoutMs):null;
+  const primarySignal=deadline&&signal?AbortSignal.any([signal,deadline]):deadline||signal;
+  const readPrimary=requestedModel=>readChat({url:nebiusEndpoint,token,fetchImpl,scene,signal:primarySignal,
+   request:{...request,model:requestedModel}});
+  let error;
+  try{return await readPrimary(selected)}catch(failure){error=failure}
+  if(signal?.aborted)throw cancelled();
+  const alternate=error.providerStatus===403&&selected!==model?model:
+   !openrouter&&scene==='director'&&error.providerStatus>=500&&inductionModel!==selected?inductionModel:null;
+  if(alternate&&!primarySignal?.aborted&&reserveFallback()){
+   try{return await readPrimary(alternate)}catch(failure){error=failure}
+  }
+  if(signal?.aborted)throw cancelled();
+  const timedOut=error.code==='CANCELLED'&&deadline?.aborted;
+  const eligible=timedOut||fallbackErrors.has(error.code)||fallbackStatuses.has(error.providerStatus)||error.providerStatus>=500;
+  if(openrouter&&eligible&&reserveFallback()){
+   return readChat({url:openrouterEndpoint,token:openrouter.token,fetchImpl,scene,signal,request:{
+    ...request,model:openrouter.model,provider:{require_parameters:true,data_collection:'deny',ignore:['nebius'],
+     max_price:{prompt:0.5,completion:2}}}});
+  }
+  if(timedOut)throw failure('READBACK_TIMEOUT','The model service took too long. Try again.',504);
+  throw error;
  };
 }
-module.exports={runProcess,stopTree,kiroReader,bedrockReader,nebiusReader,parseResult,payload,directorPrompt};
+module.exports={runProcess,stopTree,kiroReader,bedrockReader,nebiusReader,openrouterBackup,parseResult,payload,directorPrompt};

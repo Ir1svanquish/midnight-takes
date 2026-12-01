@@ -20,6 +20,8 @@ export class MidnightStudio extends DurableObject {
         model: config.model,
         inductionModel: this.env.MIDNIGHT_INDUCTION_MODEL,
         token: this.env.NEBIUS_API_KEY,
+        openrouter: providers.openrouterBackup(this.env),
+        primaryTimeoutMs: config.primaryTimeoutMs,
         reserveFallback: () => store.take('model'),
         // Reject redirects in the reader without forwarding its authorization header.
         fetchImpl: (url, init) => fetch(url, { ...init, redirect: 'manual' }),

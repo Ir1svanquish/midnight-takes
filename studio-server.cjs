@@ -5,7 +5,7 @@ const crypto=require('node:crypto'),net=require('node:net');
 const {validPolicy}=require('./cue-policy.js'),D=require('./director-engine.js');
 const I=require('./induction.js');
 const {Scheduler,Limiter,failure}=require('./readback-service.cjs');
-const {kiroReader,bedrockReader,nebiusReader}=require('./model-provider.cjs');
+const {kiroReader,bedrockReader,nebiusReader,openrouterBackup}=require('./model-provider.cjs');
 const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.woff2':'font/woff2','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml'};
 const {files,contentSecurityPolicy}=require('./public-files.cjs');
 const loopback=host=>['localhost','127.0.0.1','::1','[::1]'].includes(host);
@@ -56,8 +56,9 @@ function configuration(env=process.env){
  if(u.origin!==origin||u.username||u.password)throw Error('MIDNIGHT_ORIGIN must be an exact origin without a path.');
  const external=!loopback(bind)||!loopback(u.hostname);
  if(external&&(provider==='kiro'||u.protocol!=='https:'||!env.MIDNIGHT_SESSION_SECRET||env.MIDNIGHT_SESSION_SECRET.length<32))throw Error('Public hosting requires an API provider, HTTPS origin and a session secret of at least 32 characters.');
+ const timeoutMs=integer(env,'MIDNIGHT_TIMEOUT_MS',provider==='kiro'?65000:25000,1000,120000);
  return {provider,port,bind,origin,secret:env.MIDNIGHT_SESSION_SECRET,model:env.MIDNIGHT_MODEL||(provider==='kiro'?'minimax-m2.5':provider==='nebius'?'zai-org/GLM-5.3-Flash':''),
-  concurrency:integer(env,'MIDNIGHT_CONCURRENCY',provider==='kiro'?2:8,1,32),maxQueue:integer(env,'MIDNIGHT_MAX_QUEUE',24,0,200),timeoutMs:integer(env,'MIDNIGHT_TIMEOUT_MS',provider==='kiro'?65000:25000,1000,120000),queueMs:integer(env,'MIDNIGHT_QUEUE_MS',15000,1000,30000),
+  concurrency:integer(env,'MIDNIGHT_CONCURRENCY',provider==='kiro'?2:8,1,32),maxQueue:integer(env,'MIDNIGHT_MAX_QUEUE',24,0,200),timeoutMs,primaryTimeoutMs:Math.min(11000,Math.floor(timeoutMs/2)),queueMs:integer(env,'MIDNIGHT_QUEUE_MS',15000,1000,30000),
   perPlayer:integer(env,'MIDNIGHT_PLAYER_PER_MINUTE',12,1,120),perAddress:integer(env,'MIDNIGHT_IP_PER_MINUTE',120,1,1000),hourly:integer(env,'MIDNIGHT_HOURLY_CALLS',300,1,100000),trustProxy:env.MIDNIGHT_TRUST_PROXY==='loopback'};
 }
 function makeServer(reader,endpoint='http://127.0.0.1:8767',options={}){
@@ -220,7 +221,10 @@ const invoke=kiroReader();
 module.exports={makeServer,invoke,configuration};
 if(require.main===module){
  const config=configuration(),budget=new Limiter(config.hourly,3600000,1);
- const reader=config.provider==='nebius'?nebiusReader({model:config.model,inductionModel:process.env.MIDNIGHT_INDUCTION_MODEL,token:process.env.NEBIUS_API_KEY,reserveFallback:()=>budget.take('model')}):config.provider==='bedrock'?bedrockReader({region:process.env.AWS_REGION,model:config.model,token:process.env.AWS_BEARER_TOKEN_BEDROCK}):kiroReader({model:config.model,engine:process.env.MIDNIGHT_KIRO_ENGINE||'v2'});
+ const reader=config.provider==='nebius'?nebiusReader({
+  model:config.model,inductionModel:process.env.MIDNIGHT_INDUCTION_MODEL,token:process.env.NEBIUS_API_KEY,
+  openrouter:openrouterBackup(process.env),primaryTimeoutMs:config.primaryTimeoutMs,reserveFallback:()=>budget.take('model'),
+ }):config.provider==='bedrock'?bedrockReader({region:process.env.AWS_REGION,model:config.model,token:process.env.AWS_BEARER_TOKEN_BEDROCK}):kiroReader({model:config.model,engine:process.env.MIDNIGHT_KIRO_ENGINE||'v2'});
  makeServer(reader,config.origin,{...config,budget}).listen(config.port,config.bind,()=>console.log('Midnight Takes: '+config.origin+' ('+config.concurrency+' readback slots)'));
 }
 
